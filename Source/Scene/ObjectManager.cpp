@@ -128,19 +128,19 @@ void ObjectManager::updateAll(void)
 // -------------------------------------------------------------------
 // 描画
 // -------------------------------------------------------------------
-void ObjectManager::drawAll(void)
+uint64_t ObjectManager::drawAll(void)
 {
+    RenderContext mainContext = {};
     ComPtr<ID3D11DeviceContext> context = DirectXManager::getContext();
     if(context == nullptr)
     {
-        return;
+        return mainContext.triangles;
     }
 
     const Camera* camera = getMainCamera();
-    if(!camera) return;
+    if(!camera) return mainContext.triangles;
 
     // 描画ループに入る前に、RenderContextを組み立てる
-    RenderContext mainContext = {0};
     mainContext.pContext = context.Get();
     mainContext.viewMatrix = camera->getViewMatrix();             // メインカメラのView行列
     mainContext.projectionMatrix = camera->getProjectionMatrix(); // メインカメラのProj行列
@@ -159,17 +159,17 @@ void ObjectManager::drawAll(void)
     if(mModels.empty())
     {
         effectRenderer.draw(mainContext, effects.getParticles());
-        return;
+        return mainContext.triangles;
     }
     D3D11_VIEWPORT viewport = {};
     UINT count = 1;
     context->RSGetViewports(&count, &viewport);
-    if(!count || viewport.Width < 1 || viewport.Height < 1) return;
+    if(!count || viewport.Width < 1 || viewport.Height < 1) return mainContext.triangles;
 
     // メイン画面と同じ画角で環境遮蔽用の深度を生成する
     const bool useAO = cameraDepth.render(mainContext, mModels,
         static_cast<UINT>(viewport.Width), static_cast<UINT>(viewport.Height), 6);
-    if(!lightBuffer.bind(context.Get(), mLights, *camera, shadow, useAO, effects.getFlashes())) return;
+    if(!lightBuffer.bind(context.Get(), mLights, *camera, shadow, useAO, effects.getFlashes())) return mainContext.triangles;
     shadowMap.render(context.Get(), mModels, *camera, shadow);
     flashlightMap.renderFlashlight(context.Get(), mModels, *camera);
 
@@ -183,6 +183,7 @@ void ObjectManager::drawAll(void)
         }
     }
     effectRenderer.draw(mainContext, effects.getParticles());
+    return mainContext.triangles;
 }
 
 // -------------------------------------------------------------------

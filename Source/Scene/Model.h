@@ -40,8 +40,8 @@ namespace Ark
             void attach(MeshListPtr meshes, ShaderPtr shader) { mMeshes = std::move(meshes); mShader = std::move(shader); }
 
             const XMFLOAT3& getRotation(void) const { return mRotation; }
-            void setRotation(const XMFLOAT3& rot) { mRotation = rot; mIsDirty = true; }
-            void setRotation(float vx, float vy, float vz) { mRotation.x = vx; mRotation.y = vy; mRotation.z = vz; mIsDirty = true; }
+            void setRotation(const XMFLOAT3& rot);
+            void setRotation(float vx, float vy, float vz) { setRotation({vx, vy, vz}); }
 
             const XMFLOAT3& getScale(void) const { return mScale; }
             void setScale(const XMFLOAT3& scale) { mScale = scale; mIsDirty = true; }
@@ -62,7 +62,9 @@ namespace Ark
             void drawMeshes(const RenderContext& rc, bool depthOnly = false);
 
             EffectSettings mEffects;
-            XMFLOAT3 mRotation = {0.0f, 0.0f, 0.0f};
+            bool mHasRotation = false; // 無回転時は座標変換を省略
+            XMMATRIX mRotationMatrix = XMMatrixIdentity(); // ローカルからワールドへの回転
+            XMMATRIX mInverseRotation = XMMatrixIdentity(); // 拡縮を含まない逆回転
             XMFLOAT3 mScale = {1.0f, 1.0f, 1.0f};
 
             // キャッシュ用ワールド行列
@@ -74,6 +76,9 @@ namespace Ark
 
             // オブジェクトごとの定数バッファ(カメラのWVP行列をシェーダーへ送る)
             ComPtr<ID3D11Buffer> mConstantBuffer;
+
+        private:
+            XMFLOAT3 mRotation = {}; // 行列と同時に更新する回転角（ラジアン）
         };
     }
 }

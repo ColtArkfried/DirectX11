@@ -30,6 +30,7 @@ namespace Ark::Scene
         XMFLOAT3 velocity;
         XMFLOAT3 color;
         float size;
+        float trailTime = 0.0f; // 光跡を描く秒数
         float age;
         float lifetime;
         float gravity;

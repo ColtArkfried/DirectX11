@@ -35,9 +35,17 @@ void FrameController::endFrame()
     // デルタタイム（秒）の計算（目標時間を秒に換算）
     mDeltaTime = static_cast<float>(mTargetFrameTimeMs / 1000.0);
 
-    // 実際のFPSの計算
-    if(mDeltaTime > 0.0f)
+    // 表示待ちやメッセージ処理も含め、実時間で約0.5秒ごとに平均を更新する
+    using Clock = std::chrono::steady_clock;
+    const auto now = Clock::now();
+    static auto start = now;
+    static unsigned frames = 0;
+    const float elapsed = std::chrono::duration<float>(now - start).count();
+    if(elapsed >= 0.5f)
     {
-        mCurrentFps = 1.0f / mDeltaTime;
+        mCurrentFps = frames / elapsed;
+        frames = 0;
+        start = now;
     }
+    ++frames;
 }

@@ -154,7 +154,7 @@ namespace Ark
             static void emitEffect(EffectEvent event, const XMFLOAT3& position);
 
             // 描画処理
-            static void drawAll(void);
+            static uint64_t drawAll(void);
             static const Camera* getMainCamera(void) { return mCameras.empty() ? nullptr : mCameras.front(); }
 
             // 削除フラグ(mDeleteFlag)が立っているオブジェクトを一括破棄

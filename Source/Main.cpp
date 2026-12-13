@@ -3,6 +3,7 @@
 #include "Common.h"
 #include "Utility.h"
 #include "Display.h"
+#include "Display/FrameOverlay.h"
 #include "Device.h"
 #include "Scene.h"
 
@@ -58,6 +59,12 @@ int main(int argc, char* argv[])
         city ? L"Data/Json/FogCity.json" : L"Data/Json/Layout.json");
     TextureModel* movingTower = nullptr;
     float elapsed = 0.0f;
+
+    FrameOverlay overlay;
+    if(!overlay.setup(DirectXManager::getSwapChain().Get()))
+    {
+        DUMP(L"計測値の表示を初期化できませんでした");
+    }
 
     // メインループ
     MSG msg = {0};
@@ -117,8 +124,9 @@ int main(int argc, char* argv[])
                 ? camera->getSettings().fogColor : XMFLOAT3(0.2f, 0.2f, 0.2f);
             const float clearColor[4] = {background.x, background.y, background.z, 1.0f};
             mainTarget.begin(clearColor);
-            ObjectManager::drawAll();
+            const uint64_t triangles = ObjectManager::drawAll();
             mainTarget.end();
+            if(camera) overlay.draw(FrameController::getCurrentFps(), triangles, camera->getPosition());
             DirectXManager::present();
 
             FrameController::endFrame();
@@ -126,6 +134,7 @@ int main(int argc, char* argv[])
     }
 
     // 終了処理
+    overlay = {};
     ObjectManager::cleanupAll();
     mainTarget.cleanup();
     Window::cleanup();

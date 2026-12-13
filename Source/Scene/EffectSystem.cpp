@@ -1,7 +1,7 @@
 ﻿#include "EffectSystem.h"
 #include "PrimitiveModel.h"
 #include <algorithm>
-#include <cmath>
+#include "../Utility/SinCos.h"
 
 using namespace Ark::Scene;
 
@@ -124,12 +124,11 @@ void EffectSystem::emit(EffectEvent event, const XMFLOAT3& position)
         // 床面にも光が届くよう、点光源を少し持ち上げる
         mFlashes.push_back({{position.x, position.y + 0.35f, position.z}});
     }
+    std::uniform_int_distribution<int> degrees(0, 359);
     const int count = contact ? 48 : 72;
     for(int i = 0; i < count && mParticles.size() < MAX_PARTICLES; ++i)
     {
-        float angle = XM_2PI * random(mRandom);
-        float x = std::cos(angle);
-        float z = std::sin(angle);
+        const auto [z, x] = Utility::sinCosDegrees(degrees(mRandom));
         float speed = (0.4f + random(mRandom)) * (spawn ? 0.35f : 1.65f);
         Particle p = {};
         p.position = position;
@@ -140,7 +139,8 @@ void EffectSystem::emit(EffectEvent event, const XMFLOAT3& position)
         }
         p.velocity = {x * speed, (0.4f + random(mRandom)) * (contact ? 4.2f : 1.8f), z * speed};
         p.color = color;
-        p.size = (0.6f + random(mRandom)) * (contact ? 0.065f : 0.085f);
+        p.size = (0.6f + random(mRandom)) * (contact ? 0.013f : 0.085f);
+        if(contact) p.trailTime = 0.022f + random(mRandom) * 0.018f;
         p.lifetime = contact ? 2.6f + random(mRandom) * 0.7f : 0.6f + random(mRandom) * 0.6f;
         p.bouncesLeft = contact ? 3 : 0;
         p.gravity = spawn ? 0.0f : contact ? 9.8f : 4.0f;

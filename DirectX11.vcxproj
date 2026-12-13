@@ -152,6 +152,7 @@
     <ClCompile Include="Source\Device\DirectXManager.cpp" />
     <ClCompile Include="Source\Device\Input.cpp" />
     <ClCompile Include="Source\Display\FrameController.cpp" />
+    <ClCompile Include="Source\Display\FrameOverlay.cpp" />
     <ClCompile Include="Source\Display\RenderTarget.cpp" />
     <ClCompile Include="Source\Display\Window.cpp" />
     <ClCompile Include="Source\Main.cpp" />
@@ -184,6 +185,7 @@
     <ClInclude Include="Source\Device\Input.h" />
     <ClInclude Include="Source\Display.h" />
     <ClInclude Include="Source\Display\FrameController.h" />
+    <ClInclude Include="Source\Display\FrameOverlay.h" />
     <ClInclude Include="Source\Display\RenderTarget.h" />
     <ClInclude Include="Source\Display\Window.h" />
     <ClInclude Include="Source\Scene.h" />
@@ -205,6 +207,8 @@
     <ClInclude Include="Source\Scene\PrimitiveModel.h" />
     <ClInclude Include="Source\Utility.h" />
     <ClInclude Include="Source\Utility\PathRegister.h" />
+    <ClInclude Include="Source\Utility\Rotation.h" />
+    <ClInclude Include="Source\Utility\SinCos.h" />
     <ClInclude Include="Source\Utility\TexturePathResolver.h" />
     <ClInclude Include="Source\Utility\Timer.h" />
   </ItemGroup>

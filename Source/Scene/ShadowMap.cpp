@@ -76,7 +76,11 @@ void ShadowMap::renderFlashlight(ID3D11DeviceContext* context, const std::vector
     if(!camera.isFlashlightOn()) return;
 
     // 視点の右下に光源を置き、前方の注視点に向ける
-    XMMATRIX inverse = XMMatrixInverse(nullptr, camera.getViewMatrix());
+    // ビュー行列の回転部を転置し、逆変換の平行移動にはカメラ座標を使う
+    XMMATRIX basis = camera.getViewMatrix();
+    basis.r[3] = g_XMIdentityR3;
+    XMMATRIX inverse = XMMatrixTranspose(basis);
+    inverse.r[3] = XMVectorSetW(XMLoadFloat3(&camera.getPosition()), 1.0f);
     XMVECTOR eye = inverse.r[3] + inverse.r[0] * 0.22f - inverse.r[1] * 0.16f;
     XMVECTOR target = inverse.r[3] + inverse.r[2] * 5.0f;
     XMMATRIX view = XMMatrixLookAtLH(eye, target, inverse.r[1]);

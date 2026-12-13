@@ -10,6 +10,7 @@ namespace
     {
         XMFLOAT4 center;
         XMFLOAT4 color;
+        XMFLOAT4 motion; // 速度と光跡の秒数
     };
 
     struct Matrices
@@ -25,7 +26,8 @@ bool EffectRenderer::setup()
     const D3D11_INPUT_ELEMENT_DESC layout[] =
     {
         {"POSITION", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 0, D3D11_INPUT_PER_INSTANCE_DATA, 1},
-        {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 16, D3D11_INPUT_PER_INSTANCE_DATA, 1}
+        {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 16, D3D11_INPUT_PER_INSTANCE_DATA, 1},
+        {"TEXCOORD", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 32, D3D11_INPUT_PER_INSTANCE_DATA, 1}
     };
     if(!DirectXManager::createShader(L"Shader/Effect.hlsl", layout, _countof(layout),
         mVS.ReleaseAndGetAddressOf(), mPS.ReleaseAndGetAddressOf(), mLayout.ReleaseAndGetAddressOf())) return false;
@@ -47,7 +49,9 @@ bool EffectRenderer::setup()
     D3D11_BLEND_DESC blend = {};
     auto& target = blend.RenderTarget[0];
     target.BlendEnable = TRUE;
-    target.SrcBlend = target.DestBlend = D3D11_BLEND_ONE;
+    // 火花は明るい背景にも色を残し、アルファがゼロの光は加算する
+    target.SrcBlend = D3D11_BLEND_ONE;
+    target.DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
     target.BlendOp = target.BlendOpAlpha = D3D11_BLEND_OP_ADD;
     target.SrcBlendAlpha = D3D11_BLEND_ZERO;
     target.DestBlendAlpha = D3D11_BLEND_ONE;
@@ -71,6 +75,7 @@ void EffectRenderer::draw(const RenderContext& rc, const std::vector<Particle>& 
         float fade = 1.0f - p.age / p.lifetime;
         instance[i].center = {p.position.x, p.position.y, p.position.z, p.size * (0.5f + fade)};
         instance[i].color = {p.color.x, p.color.y, p.color.z, fade};
+        instance[i].motion = {p.velocity.x, p.velocity.y, p.velocity.z, (std::min)(p.age, p.trailTime)};
     }
     context->Unmap(mInstances.Get(), 0);
 
@@ -87,7 +92,7 @@ void EffectRenderer::draw(const RenderContext& rc, const std::vector<Particle>& 
     const UINT offset = 0;
     context->IASetVertexBuffers(0, 1, mInstances.GetAddressOf(), &stride, &offset);
 
-    // 加算合成で全粒子を一括描画し、出力状態を戻す
+    // 全粒子を一括描画し、出力状態を戻す
     ComPtr<ID3D11BlendState> blend;
     ComPtr<ID3D11DepthStencilState> depth;
     float factors[4];
@@ -97,6 +102,7 @@ void EffectRenderer::draw(const RenderContext& rc, const std::vector<Particle>& 
     context->OMSetDepthStencilState(mDepth.Get(), 0);
     context->OMSetBlendState(mBlend.Get(), nullptr, 0xffffffff);
     context->DrawInstanced(6, count, 0, 0);
+    rc.triangles += 2 * count;
     context->OMSetBlendState(blend.Get(), factors, mask);
     context->OMSetDepthStencilState(depth.Get(), reference);
 }

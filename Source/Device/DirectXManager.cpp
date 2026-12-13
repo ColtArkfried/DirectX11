@@ -63,7 +63,7 @@ bool DirectXManager::createDevice(void)
         }
 
         // デバッグ時にエラー詳細を有効化する
-        UINT creationFlags = 0;
+        UINT creationFlags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
     #ifdef _DEBUG
         creationFlags |= D3D11_CREATE_DEVICE_DEBUG;
     #endif

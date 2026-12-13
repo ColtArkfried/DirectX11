@@ -31,6 +31,7 @@ namespace Ark
             ID3D11DeviceContext* pContext;
             XMMATRIX viewMatrix;
             XMMATRIX projectionMatrix;
+            mutable uint64_t triangles = 0; // この描画パスで送出した三角形の数
         };
 
         // -------------------------------------------------------------------

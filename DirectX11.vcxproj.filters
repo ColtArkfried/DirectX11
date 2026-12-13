@@ -70,6 +70,9 @@
     <ClCompile Include="Source\Display\FrameController.cpp">
       <Filter>Source\Display</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Display\FrameOverlay.cpp">
+      <Filter>Source\Display</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Utility\PathRegister.cpp">
       <Filter>Source\Utility</Filter>
     </ClCompile>
@@ -156,10 +159,19 @@
     <ClInclude Include="Source\Display\FrameController.h">
       <Filter>Source\Display</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Display\FrameOverlay.h">
+      <Filter>Source\Display</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Utility\Timer.h">
       <Filter>Source\Utility</Filter>
     </ClInclude>
     <ClInclude Include="Source\Utility\PathRegister.h">
+      <Filter>Source\Utility</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Utility\Rotation.h">
+      <Filter>Source\Utility</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Utility\SinCos.h">
       <Filter>Source\Utility</Filter>
     </ClInclude>
     <ClInclude Include="Source\Utility\TexturePathResolver.h">

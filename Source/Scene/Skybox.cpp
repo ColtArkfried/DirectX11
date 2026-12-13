@@ -201,6 +201,7 @@ void Skybox::draw(const RenderContext& rc)
     context->RSSetState(mRasterizerState.Get());
 
     context->DrawIndexed(36, 0, 0);
+    rc.triangles += 12;
 
     // SRVのバインドを解除し、後続処理への影響を防ぐ。
     ID3D11ShaderResourceView* nullTexture = nullptr;

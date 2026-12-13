@@ -36,16 +36,15 @@ XMVECTOR PrimitiveModel::closestPoint(FXMVECTOR center) const
 
     // 回転を戻して各辺の範囲に収める。床は厚さゼロの長方形として扱う
     if(mShape == L"floor") half = XMVectorSetY(half, 0.0f);
-    const XMVECTOR rotation = XMQuaternionRotationRollPitchYawFromVector(XMLoadFloat3(&mRotation));
-    const XMVECTOR local = XMVector3InverseRotate(offset, rotation);
-    return origin + XMVector3Rotate(XMVectorClamp(local, -half, half), rotation);
+    if(!mHasRotation) return origin + XMVectorClamp(offset, -half, half);
+    const XMVECTOR local = XMVector3TransformNormal(offset, mInverseRotation);
+    return origin + XMVector3TransformNormal(XMVectorClamp(local, -half, half), mRotationMatrix);
 }
 
 // 床面を上から横切った位置が床の範囲内なら、法線方向と接線方向の速度を減衰させる
 void PrimitiveModel::bounceSpark(Particle& spark, const XMFLOAT3& previous) const
 {
-    const XMVECTOR rotation = XMQuaternionRotationRollPitchYawFromVector(XMLoadFloat3(&mRotation));
-    const XMVECTOR normal = XMVector3Rotate(g_XMIdentityR1, rotation);
+    const XMVECTOR normal = mRotationMatrix.r[1];
     const XMVECTOR origin = XMLoadFloat3(&mPosition);
     const XMVECTOR start = XMLoadFloat3(&previous);
     const XMVECTOR end = XMLoadFloat3(&spark.position);
@@ -155,12 +154,13 @@ bool ObjectManager::buildPrimitive(const WString& key, IMPORTED_MODEL& out)
         for(uint32_t row = 0; row <= STACKS; ++row)
         {
             const float v = static_cast<float>(row) / STACKS;
-            const float radius = row == 0 || row == STACKS ? 0.0f : std::sin(v * XM_PI);
+            // 分割位置から直接四捨五入し、丸め誤差の累積を避ける
+            const auto latitude = Utility::sinCosDegrees((row * 180 + STACKS / 2) / STACKS);
             for(uint32_t col = 0; col <= SLICES; ++col)
             {
                 const float u = static_cast<float>(col) / SLICES;
-                const float angle = col == SLICES ? 0.0f : u * XM_2PI;
-                XMFLOAT3 n(radius * std::cos(angle), std::cos(v * XM_PI), radius * std::sin(angle));
+                const auto longitude = Utility::sinCosDegrees((col * 360 + SLICES / 2) / SLICES);
+                XMFLOAT3 n(latitude.sine * longitude.cosine, latitude.cosine, latitude.sine * longitude.sine);
                 mesh.positions.emplace_back(n.x * 0.5f, n.y * 0.5f, n.z * 0.5f);
                 mesh.normals.push_back(n);
                 mesh.uvs.emplace_back(u * 12.0f, v * 6.0f);
