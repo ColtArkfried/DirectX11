@@ -29,6 +29,7 @@ namespace Ark
         public:
 
             Model(void);
+            inline static bool enableCulling = true; // 全描画パスの視錐台カリング
             virtual ~Model(void) override;
 
             virtual void setup(void) override;   // 定数バッファの作成
@@ -76,6 +77,7 @@ namespace Ark
 
             // オブジェクトごとの定数バッファ(カメラのWVP行列をシェーダーへ送る)
             ComPtr<ID3D11Buffer> mConstantBuffer;
+            ComPtr<ID3D11Buffer> mBoneBuffer; // スキニング用の行列（静的モデルは未使用）
 
         private:
             XMFLOAT3 mRotation = {}; // 行列と同時に更新する回転角（ラジアン）

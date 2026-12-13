@@ -49,7 +49,11 @@ namespace Ark
             const XMFLOAT3& getMove(void) const { return mMove; }
 
             // 追従ターゲットの設定
-            void setTarget(const BaseObject* target) { mTargetObject = target; }
+            void setTarget(const BaseObject* target, float height = 0.0f)
+            {
+                mTargetObject = target;
+                mTargetHeight = height;
+            }
 
             // カメラの各種パラメータ設定
             void setLookAt(const XMFLOAT3& lookAt) { mLookAt = lookAt; mIsDirty = true; }
@@ -80,6 +84,7 @@ namespace Ark
 
             // 追従対象のオブジェクト
             const BaseObject* mTargetObject;
+            float mTargetHeight = 0.0f; // 追従対象の原点から注視点までの高さ
 
             // カメラの姿勢情報
             XMFLOAT3 mLookAt; // 注視点
@@ -104,5 +109,3 @@ namespace Ark
         };
     }
 }
-
-

@@ -4,8 +4,10 @@
 #include "Utility.h"
 #include "Display.h"
 #include "Display/FrameOverlay.h"
+#include "Display/Bloom.h"
 #include "Device.h"
 #include "Scene.h"
+#include "Scene/CharacterController.h"
 
 // ------------------------------------------------------------------
 // メイン
@@ -27,8 +29,11 @@ int main(int argc, char* argv[])
     // 画面の初期化とセットアップ
     Window::setup(WindowSize(1280,720));
     RenderTarget mainTarget;
-    if(!DirectXManager::setup(Window::getHandle(), Window::getWidth(), Window::getHeight()) ||
-       !mainTarget.setupBackBuffer(DirectXManager::getSwapChain().Get()))
+    Bloom bloom;
+    bool bloomEnabled = true;
+    const bool deviceReady = DirectXManager::setup(Window::getHandle(), Window::getWidth(), Window::getHeight());
+    const bool bloomReady = deviceReady && bloom.setup(DirectXManager::getSwapChain().Get(), mainTarget);
+    if(!deviceReady || (!bloomReady && !mainTarget.setupBackBuffer(DirectXManager::getSwapChain().Get())))
     {
         DUMP(L"エラー:描画環境の初期化に失敗しました");
         DirectXManager::cleanup();
@@ -54,12 +59,20 @@ int main(int argc, char* argv[])
     const bool city = argc > 1 && String(argv[1]) == "--city";
     const bool demo = argc > 1 && String(argv[1]) == "--effects";
     const bool primitives = argc > 1 && String(argv[1]) == "--primitives";
-    const bool sceneLoaded = SceneBuilder::load(primitives ? L"Data/Json/Primitives.json" :
+    const bool character = argc > 1 && String(argv[1]) == "--character";
+    CharacterController controller;
+    bool sceneLoaded = SceneBuilder::load(primitives ? L"Data/Json/Primitives.json" :
         demo ? L"Data/Json/Effects.json" :
         city ? L"Data/Json/FogCity.json" : L"Data/Json/Layout.json");
+    if(sceneLoaded && character) sceneLoaded = controller.setup();
     TextureModel* movingTower = nullptr;
     float elapsed = 0.0f;
 
+    if(!bloomReady)
+    {
+        DUMP(L"ブルームの初期化に失敗したため通常描画を使用します");
+        bloom = {};
+    }
     FrameOverlay overlay;
     if(!overlay.setup(DirectXManager::getSwapChain().Get()))
     {
@@ -80,6 +93,10 @@ int main(int argc, char* argv[])
             FrameController::beginFrame(60.0f);
 
             Input::update();
+
+            // 描画負荷と見た目の比較用
+            if(Input::isKeyTrigger(VK_F2)) bloomEnabled = !bloomEnabled;
+            if(Input::isKeyTrigger(VK_F3)) Model::enableCulling = !Model::enableCulling;
 
             // デモでは塔を生成し、接触させた後に破棄する
             if(demo)
@@ -108,7 +125,8 @@ int main(int argc, char* argv[])
             }
 
             // 検証シーンでは画面中央に向けて球を一つ飛ばす
-            if(!city && !demo && (Input::isMouseTrigger(MouseButton::eLeft) || Input::isKeyTrigger(VK_SPACE)))
+            if(character) controller.update();
+            else if(!city && !demo && (Input::isMouseTrigger(MouseButton::eLeft) || Input::isKeyTrigger(VK_SPACE)))
             {
                 if(const Camera* camera = ObjectManager::getMainCamera())
                 {
@@ -126,6 +144,7 @@ int main(int argc, char* argv[])
             mainTarget.begin(clearColor);
             const uint64_t triangles = ObjectManager::drawAll();
             mainTarget.end();
+            if(bloomReady) bloom.composite(bloomEnabled);
             if(camera) overlay.draw(FrameController::getCurrentFps(), triangles, camera->getPosition());
             DirectXManager::present();
 
@@ -135,6 +154,7 @@ int main(int argc, char* argv[])
 
     // 終了処理
     overlay = {};
+    bloom = {};
     ObjectManager::cleanupAll();
     mainTarget.cleanup();
     Window::cleanup();

@@ -70,6 +70,9 @@
     <ClCompile Include="Source\Display\FrameController.cpp">
       <Filter>Source\Display</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Display\Bloom.cpp">
+      <Filter>Source\Display</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Display\FrameOverlay.cpp">
       <Filter>Source\Display</Filter>
     </ClCompile>
@@ -86,6 +89,12 @@
       <Filter>Source\Scene</Filter>
     </ClCompile>
     <ClCompile Include="Source\Scene\TextureModel.cpp">
+      <Filter>Source\Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Scene\SkinnedModel.cpp">
+      <Filter>Source\Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Scene\CharacterController.cpp">
       <Filter>Source\Scene</Filter>
     </ClCompile>
     <ClCompile Include="Source\Scene\PrimitiveModel.cpp">
@@ -159,6 +168,9 @@
     <ClInclude Include="Source\Display\FrameController.h">
       <Filter>Source\Display</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Display\Bloom.h">
+      <Filter>Source\Display</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Display\FrameOverlay.h">
       <Filter>Source\Display</Filter>
     </ClInclude>
@@ -189,6 +201,12 @@
     <ClInclude Include="Source\Scene\TextureModel.h">
       <Filter>Source\Scene</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Scene\SkinnedModel.h">
+      <Filter>Source\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Scene\CharacterController.h">
+      <Filter>Source\Scene</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Scene\PrimitiveModel.h">
       <Filter>Source\Scene</Filter>
     </ClInclude>
@@ -201,6 +219,12 @@
       <Filter>Shader</Filter>
     </None>
     <None Include="Shader\ModelVertex.hlsli">
+      <Filter>Shader</Filter>
+    </None>
+    <None Include="Shader\Bloom.hlsl">
+      <Filter>Shader</Filter>
+    </None>
+    <None Include="Shader\Skinned.hlsl">
       <Filter>Shader</Filter>
     </None>
     <None Include="Shader\Effect.hlsl">

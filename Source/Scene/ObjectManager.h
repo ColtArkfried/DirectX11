@@ -2,6 +2,7 @@
 
 // 内部で使用する標準ライブラリ
 #include <d3d11.h>
+#include <DirectXCollision.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -61,6 +62,7 @@ namespace Ark
         {
             ComPtr<ID3D11Buffer> pVertex;
             ComPtr<ID3D11Buffer> pIndex;
+            BoundingBox bounds; // メッシュのローカル空間での境界
             UINT indexCount = 0;
             UINT stride = 0; // 頂点1つのサイズ
             std::shared_ptr<const MATERIAL> pMaterial; // 使用するマテリアル(常に有効)
@@ -155,7 +157,7 @@ namespace Ark
 
             // 描画処理
             static uint64_t drawAll(void);
-            static const Camera* getMainCamera(void) { return mCameras.empty() ? nullptr : mCameras.front(); }
+            static Camera* getMainCamera(void) { return mCameras.empty() ? nullptr : mCameras.front(); }
 
             // 削除フラグ(mDeleteFlag)が立っているオブジェクトを一括破棄
             // 破棄したものがあれば、未使用になったリソースも解放する
@@ -353,7 +355,9 @@ namespace Ark
                     vertices.push_back(vertex);
                 }
 
+                if(src.positions.empty() || src.indices.empty()) continue;
                 MESH_RESOURCE mesh;
+                BoundingBox::CreateFromPoints(mesh.bounds, src.positions.size(), src.positions.data(), sizeof(XMFLOAT3));
                 mesh.indexCount = static_cast<UINT>(src.indices.size());
                 mesh.stride = static_cast<UINT>(sizeof(V));
                 mesh.pMaterial = imported.materials[src.materialIndex];

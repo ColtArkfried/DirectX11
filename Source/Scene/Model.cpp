@@ -44,6 +44,7 @@ void Model::cleanup(void)
     mMeshes.reset();
     mShader.reset();
     mConstantBuffer.Reset();
+    mBoneBuffer.Reset();
 }
 
 // 描画や衝突判定の順序に依存しないよう、角度が変わった時点で両方向の回転を確定する
@@ -100,6 +101,40 @@ void Model::drawMeshes(const RenderContext& rc, bool depthOnly)
     ID3D11DeviceContext* context = rc.pContext;
     if(!context) return;
 
+    // 各パスのクリップ範囲 -w≦x,y≦w、0≦z≦w をローカル空間の平面に変換する
+    // 逆行列を使わないので厚さゼロの床や平行投影のシャドウマップにも対応できる
+    XMVECTOR planes[6];
+    if(enableCulling)
+    {
+        const XMMATRIX clip = XMMatrixTranspose(mWorldMatrix * rc.viewMatrix * rc.projectionMatrix);
+        planes[0] = clip.r[3] + clip.r[0];
+        planes[1] = clip.r[3] - clip.r[0];
+        planes[2] = clip.r[3] + clip.r[1];
+        planes[3] = clip.r[3] - clip.r[1];
+        planes[4] = clip.r[2];
+        planes[5] = clip.r[3] - clip.r[2];
+    }
+    const auto outside = [&](const MESH_RESOURCE& mesh)
+    {
+        const XMVECTOR center = XMVectorSetW(XMLoadFloat3(&mesh.bounds.Center), 1.0f);
+        const XMVECTOR extents = XMLoadFloat3(&mesh.bounds.Extents);
+        for(const auto& plane : planes)
+        {
+            const XMVECTOR distance = XMVector4Dot(center, plane);
+            const XMVECTOR radius = XMVector3Dot(extents, XMVectorAbs(plane));
+            if(XMVectorGetX(distance + radius) < -0.00001f) return true;
+        }
+        return false;
+    };
+
+    // すべて視野外なら定数バッファの転送やシェーダー設定も省く
+    auto first = mMeshes->begin();
+    if(enableCulling)
+    {
+        while(first != mMeshes->end() && outside(*first)) ++first;
+    }
+    if(first == mMeshes->end()) return;
+
     if(!depthOnly)
     {
         ComPtr<ID3D11SamplerState> sampler = DirectXManager::getSamplerState();
@@ -129,10 +164,13 @@ void Model::drawMeshes(const RenderContext& rc, bool depthOnly)
 
     context->UpdateSubresource(mConstantBuffer.Get(), 0, nullptr, &cbData, 0, 0);
     context->VSSetConstantBuffers(0, 1, mConstantBuffer.GetAddressOf());
+    if(mBoneBuffer) context->VSSetConstantBuffers(1, 1, mBoneBuffer.GetAddressOf());
 
     const UINT offset = 0;
-    for(const MESH_RESOURCE& mesh : *mMeshes)
+    for(auto it = first; it != mMeshes->end(); ++it)
     {
+        const auto& mesh = *it;
+        if(enableCulling && it != first && outside(mesh)) continue;
         // 頂点バッファとインデックスバッファをセット
         UINT stride = mesh.stride;
         context->IASetVertexBuffers(0, 1, mesh.pVertex.GetAddressOf(), &stride, &offset);

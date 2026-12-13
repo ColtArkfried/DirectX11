@@ -29,13 +29,24 @@ Texture2D gDiffuse   : register(t0);
 Texture2D gNormalMap : register(t2);
 SamplerState gSampler : register(s0);
 
-// 頂点シェーダー入力構造体 (NormalMapModel::VERTEX_INFO と同じ並び)
+#ifdef SKINNED
+cbuffer Bones : register(b1)
+{
+    matrix bones[96];
+};
+#endif
+
+// 静的モデルとスキニングモデルで共通の頂点入力
 struct VS_INPUT
 {
     float3 position : POSITION;
     float3 normal   : NORMAL;
     float2 uv       : TEXCOORD0;
     float3 tangent  : TANGENT;
+#ifdef SKINNED
+    uint4 indices   : BLENDINDICES;
+    float4 weights  : BLENDWEIGHT;
+#endif
 };
 
 // 頂点シェーダー出力 / ピクセルシェーダー入力構造体
@@ -54,6 +65,16 @@ struct PS_INPUT
 PS_INPUT VS_Main(VS_INPUT input)
 {
     PS_INPUT output;
+#ifdef SKINNED
+    // 同じ頂点変形を通常描画・深度・影の全パスに適用する
+    matrix skin = bones[input.indices.x] * input.weights.x
+                + bones[input.indices.y] * input.weights.y
+                + bones[input.indices.z] * input.weights.z
+                + bones[input.indices.w] * input.weights.w;
+    input.position = mul(float4(input.position, 1), skin).xyz;
+    input.normal = mul(input.normal, (float3x3)skin);
+    input.tangent = mul(input.tangent, (float3x3)skin);
+#endif
 
     // 頂点位置の変換 (Local -> World -> View -> Projection)
     float4 worldPos = mul(float4(input.position, 1.0f), world);

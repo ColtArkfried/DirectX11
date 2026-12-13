@@ -109,9 +109,8 @@ void Camera::updateTrackingCamera(void)
 {
     // 追従対象の現在の位置を取得し、カメラの注視点に設定
     mLookAt = mTargetObject->getPosition();
-
-    // ※ここに「ターゲットの背後にカメラの mPos を移動させる」処理などを記述
-    // 例: ターゲットの後ろ 10.0f、上に 5.0f の位置に配置するなど
+    mLookAt.y += mTargetHeight;
+    mIsDirty = true;
 }
 
 // 自由移動カメラの処理

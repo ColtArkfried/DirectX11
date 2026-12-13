@@ -15,6 +15,7 @@ namespace Ark::Scene
 
         static void launchSphere(const XMFLOAT3& origin, const XMFLOAT3& direction);
         void update() override;
+        bool isCube() const { return mShape == L"cube"; }
         bool isFloor() const { return mShape == L"floor"; }
         void bounceSpark(Particle& spark, const XMFLOAT3& previous) const;
         void draw(const RenderContext& rc) override { drawMeshes(rc); }
