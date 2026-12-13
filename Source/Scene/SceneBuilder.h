@@ -1,0 +1,205 @@
+﻿#pragma once
+#include <functional>
+#include <optional>
+#include <string>
+#include <type_traits>
+#include <unordered_map>
+#include <vector>
+
+
+// ObjectManager.h が使う前方宣言(インクルード順に依存しないよう、ここで宣言しておく)
+namespace Ark { namespace Scene { class Model; } }
+
+#include "../Common.h"
+#include "BaseObject.h"
+#include "Light.h"
+#include "Camera.h"
+#include "ObjectManager.h"
+
+// -------------------------------------------------------------------
+// namespace Ark::Scene;
+// -------------------------------------------------------------------
+namespace Ark
+{
+    namespace Scene
+    {
+        // -------------------------------------------------------------------
+        // JSONのオブジェクト1つ分の指定
+        // 指定の無い項目は std::nullopt になり、クラスの既定値がそのまま使われる。
+        // -------------------------------------------------------------------
+        struct SceneObjectDesc
+        {
+            WString                          type;      // "type"     登録した型名(例: L"TextureModel")
+            std::optional<WString>           model;     // "model"    モデルのキー(例: L"ground" / L"ground/broken")
+            std::optional<WString>           texture;   // "texture"  テクスチャ名(解決方法は各オブジェクトが決める)
+            std::optional<CameraSettings> camera;
+            std::optional<XMFLOAT3> lookAt;
+            std::optional<Light> light;       // 検証済みの光源設定
+            std::optional<XMFLOAT3> position;  // "position" ワールド座標
+            std::optional<XMFLOAT3> rotation;  // "rotation" JSONでは度(degree)。ここではラジアンに変換済み
+            std::optional<XMFLOAT3> scale;     // "scale"    数値1つなら xyz 同じ値
+        };
+
+        /* -------------------------------------------------------------------
+         シーンビルダー  JSONの記述に従って、オブジェクトを生成・配置する。
+
+        使い方
+            // 1. 生成できる型を登録する(JSONの "type" に書く名前)
+            SceneBuilder::registerType<Camera>(L"Camera");       // モデルを持たない型
+            SceneBuilder::registerModel<TextureModel>(L"TextureModel"); // Model の派生(model が必須)
+
+            // 2. JSONを読み込む(生成時に setup() が呼ばれるので、setupAll は不要)
+            SceneBuilder::load(L"Scene/test.json");
+
+        JSONの例
+            {
+                "objects": [
+                    { "type": "Camera" },
+                    { "type": "TextureModel", "model": "ground",
+                      "position": [0, 0, 0], "rotation": [0, 90, 0], "scale": 1 }
+                ]
+            }
+
+        ・registerModel で登録した型は "model" が必須(ObjectManager::createModel<T>(model) で生成する)
+        ・registerType で登録した型は "model" を指定するとエラー
+        ・モデルの読み込みに失敗した場合も、シーン全体を取り消す(生成済みのものは破棄される)
+         ------------------------------------------------------------------- */
+        class SceneBuilder
+        {
+        public:
+
+            static void registerLight(const WString& typeName, LightType type);
+
+            // FBXを読み込まない型(カメラ・ライト・スカイボックスなど)を登録する
+            // T は BaseObject の派生で、引数なしで生成できること
+            template<typename T>
+            static void registerType(const WString& typeName)
+            {
+                static_assert(!std::is_base_of_v<Model, T>, "Model の派生クラスは registerModel で登録してください");
+
+                registerFactory(typeName, false, [](const SceneObjectDesc& desc) -> BaseObject*
+                {
+                    T* obj = ObjectManager::createObject<T>();
+                    return applyDesc(obj, desc);
+                }, std::nullopt, std::is_same_v<T, Camera>);
+            }
+            // -------------------------------------------------------------------
+            // Model の派生クラスを登録する
+            // T は引数なしで生成でき、T::VERTEX と T::VERTEX_INFO を持つこと
+            // JSONでは "model" が必須。
+            // -------------------------------------------------------------------
+            template<typename T>
+            static void registerModel(const WString& typeName)
+            {
+                static_assert(std::is_base_of_v<Model, T>, "registerModel には Model の派生クラスを指定してください");
+
+                registerFactory(typeName, true, [](const SceneObjectDesc& desc) -> BaseObject*
+                {
+                    if(!desc.model)
+                    {
+                        return nullptr; // parse で検証済みのため通常は来ない
+                    }
+
+                    T* obj = ObjectManager::createModel<T>(*desc.model);
+                    return applyDesc(obj, desc);
+                });
+            }
+
+            // JSONファイルを読み込んで、オブジェクトを生成する
+            // 記述に1つでも誤りがあれば、何も生成せずに false を返す
+            static bool load(const WString& jsonPath);
+
+            // JSONの文字列から、オブジェクトを生成する
+            static bool loadFromText(const std::string& jsonText);
+
+        private:
+
+            // クラスをインスタンス化せず関数を呼び出す設計のため削除
+            SceneBuilder(void) = delete;
+            SceneBuilder(const SceneBuilder&) = delete;
+            ~SceneBuilder(void) = delete;
+            SceneBuilder& operator=(const SceneBuilder&) = delete;
+
+            typedef std::function<BaseObject* (const SceneObjectDesc&)> Factory;
+
+            // 登録された型の情報
+            struct FactoryEntry
+            {
+                Factory create;
+                bool isCamera = false;
+                std::optional<LightType> lightType;
+                bool    requiresModel = false; // true なら JSON に "model" が必須(false なら指定不可)
+            };
+
+            static void registerFactory(const WString& typeName, bool requiresModel, Factory factory,
+                std::optional<LightType> lightType = std::nullopt, bool isCamera = false);
+
+            // JSONの文字列を解析して、検証済みの指定の配列にする(失敗したら例外)
+            static void parse(const std::string& jsonText, std::vector<SceneObjectDesc>& out);
+
+            // 指定のあった項目(position / rotation / scale)だけを、オブジェクトに反映する
+            // ※model は生成時に createModel へ渡すので、ここでは扱わない
+            // セッターが無いクラスに対しては、警告を出して無視する
+            template<typename T>
+            static T* applyDesc(T* obj, const SceneObjectDesc& desc)
+            {
+                if(!obj) return nullptr;
+
+                if(desc.position)
+                {
+                    obj->setPosition(*desc.position);
+                }
+
+                if constexpr(std::is_same_v<T, Camera>)
+                {
+                    if(desc.lookAt) obj->setLookAt(*desc.lookAt);
+                    if(desc.camera) obj->setSettings(*desc.camera);
+                }
+
+                if(desc.rotation)
+                {
+                    if constexpr(requires { obj->setRotation(*desc.rotation); })
+                    {
+                        obj->setRotation(*desc.rotation);
+                    }
+                    else
+                    {
+                        DUMP(L"警告:rotation が指定されましたが、このクラスには setRotation(XMFLOAT3) が無いので無視します");
+                    }
+                }
+
+                if(desc.scale)
+                {
+                    if constexpr(requires { obj->setScale(*desc.scale); })
+                    {
+                        obj->setScale(*desc.scale);
+                    }
+                    else
+                    {
+                        DUMP(L"警告:scale が指定されましたが、このクラスには setScale(XMFLOAT3) が無いので無視します");
+                    }
+                }
+
+                if(desc.texture)
+                {
+                    if constexpr(requires { obj->setTextureName(*desc.texture); })
+                    {
+                        if(!obj->setTextureName(*desc.texture))
+                        {
+                            obj->deleteObject();
+                            return nullptr;
+                        }
+                    }
+                    else
+                    {
+                        DUMP(L"警告:texture が指定されましたが、このクラスには setTextureName(WString) が無いので無視します");
+                    }
+                }
+                return obj;
+            }
+
+            // 型名 → 生成関数
+            inline static std::unordered_map<WString, FactoryEntry> mFactories;
+        };
+    }
+}

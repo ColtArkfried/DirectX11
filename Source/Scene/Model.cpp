@@ -1,0 +1,119 @@
+﻿#include "../Common.h"
+#include "../Utility.h"
+#include "../Display.h"
+#include "../Device/DirectXManager.h"
+#include "Model.h"
+using namespace Scene;
+using Device::DirectXManager;
+
+//-------------------------------------------------------------------
+// コンストラクタ・デストラクタ
+Model::Model(void)
+{
+    // 行列初期化
+    mWorldMatrix = XMMatrixIdentity();
+
+    // モデルとして設定
+    setType(ObjectType::eModel);
+}
+
+Model::~Model(void)
+{
+
+}
+
+// ObjectManager::createModel が attach() の後に呼ぶ
+void Model::setup(void)
+{
+    if(!DirectXManager::createConstantBuffer(mConstantBuffer.ReleaseAndGetAddressOf()))
+    {
+        DEBUGBREAK(L"エラー:定数バッファの作成に失敗しました");
+    }
+}
+
+void Model::update(void)
+{
+    updateWorldMatrix();
+}
+
+// ObjectManager::recycle から呼ばれる。ここで参照を手放さないと、
+// ObjectManager::releaseUnusedResources で「使用中」と判定されて解放されない
+void Model::cleanup(void)
+{
+    mMeshes.reset();
+    mShader.reset();
+    mConstantBuffer.Reset();
+}
+
+void Model::updateWorldMatrix(void)
+{
+    // 値に変更があった時だけ行列を計算する
+    if(mIsDirty)
+    {
+        XMMATRIX scale = XMMatrixScaling(mScale.x, mScale.y, mScale.z);
+        XMMATRIX rotate = XMMatrixRotationRollPitchYaw(mRotation.x, mRotation.y, mRotation.z);
+        XMMATRIX translate = XMMatrixTranslation(mPosition.x, mPosition.y, mPosition.z);
+
+        // SRT順（Scale -> Rotate -> Translation）で掛け合わせ
+        mWorldMatrix = scale * rotate * translate;
+
+        mIsDirty = false;
+    }
+}
+
+void Model::drawMeshes(const RenderContext& rc)
+{
+    if(!mMeshes || !mShader || !mConstantBuffer) return;
+
+    ID3D11DeviceContext* context = rc.pContext;
+    if(!context) return;
+
+    // サンプラー
+    ComPtr<ID3D11SamplerState> sampler = DirectXManager::getSamplerState();
+    context->PSSetSamplers(0, 1, sampler.GetAddressOf());
+
+    // シェーダーをバインド
+    context->VSSetShader(mShader->pVS.Get(), nullptr, 0);
+    context->PSSetShader(mShader->pPS.Get(), nullptr, 0);
+    context->IASetInputLayout(mShader->pLayout.Get());
+
+    // トポロジーを設定
+    context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+
+    // 各行列を転置して定数バッファへ転送
+    DirectXManager::CONSTANT_BUFFER cbData = {};
+    XMStoreFloat4x4(&cbData.world, XMMatrixTranspose(mWorldMatrix));
+    XMStoreFloat4x4(&cbData.view, XMMatrixTranspose(rc.viewMatrix));
+    XMStoreFloat4x4(&cbData.projection, XMMatrixTranspose(rc.projectionMatrix));
+
+    // 法線には逆転置行列を適用する。world の拡縮を逆数にするため、各軸で二乗分を補正する
+    const auto normalScale = [](float scale)
+    {
+        return scale != 0.0f ? 1.0f / (scale * scale) : 0.0f;
+    };
+    cbData.normalScale = {normalScale(mScale.x), normalScale(mScale.y), normalScale(mScale.z), 0.0f};
+
+    context->UpdateSubresource(mConstantBuffer.Get(), 0, nullptr, &cbData, 0, 0);
+    context->VSSetConstantBuffers(0, 1, mConstantBuffer.GetAddressOf());
+
+    const UINT offset = 0;
+    for(const MESH_RESOURCE& mesh : *mMeshes)
+    {
+        // 頂点バッファとインデックスバッファをセット
+        UINT stride = mesh.stride;
+        context->IASetVertexBuffers(0, 1, mesh.pVertex.GetAddressOf(), &stride, &offset);
+        context->IASetIndexBuffer(mesh.pIndex.Get(), DXGI_FORMAT_R32_UINT, 0);
+
+        // テクスチャをスロット0〜に一括セット(マテリアルに無いスロットは nullptr)
+        ID3D11ShaderResourceView* views[TEX_MAX] = {};
+        for(int t = 0; t < TEX_MAX; ++t)
+        {
+            const TexturePtr& tex = mesh.pMaterial->pTextures[t];
+            views[t] = tex ? tex->pView.Get() : nullptr;
+        }
+        context->PSSetShaderResources(0, TEX_MAX, views);
+
+        // 描画実行
+        context->DrawIndexed(mesh.indexCount, 0, 0);
+    }
+}

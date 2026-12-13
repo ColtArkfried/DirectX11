@@ -1,0 +1,32 @@
+{
+  "objects": [
+    {
+      "type": "Camera",
+      "position": [ 0.0, 50.0, -70.0 ]
+    },
+    {
+      "type": "DirectionalLight",
+      "direction": [ 0.5, 1.0, 0.5 ],
+      "color": [ 1.0, 0.97, 0.9 ],
+      "intensity": 0.85
+    },
+    {
+      "type": "PointLight",
+      "position": [ 0.0, 80.0, 60.0 ],
+      "color": [ 0.4, 0.65, 1.0 ],
+      "intensity": 1.5,
+      "range": 36.0
+    },
+    {
+      "type": "Skybox",
+      "texture": "Cubemap_Sky_15-512x512.png"
+    },
+    {
+      "type": "TextureModel",
+      "model": "tower",
+      "position": [ 0, 0, 0 ],
+      "rotation": [ 0, 0, 0 ],
+      "scale": 1
+    }
+  ]
+}
