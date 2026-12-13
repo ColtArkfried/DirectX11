@@ -1,5 +1,6 @@
 ﻿#include "LightBuffer.h"
 #include "Camera.h"
+#include "EffectSystem.h"
 #include "../Device/DirectXManager.h"
 
 using namespace Scene;
@@ -19,7 +20,8 @@ namespace
     {
         UINT count;
         UINT useDefault;
-        UINT padding[2];
+        UINT useAO;
+        UINT padding;
         XMFLOAT3 eye;
         float fogStart;
         XMFLOAT3 fogColor;
@@ -28,16 +30,19 @@ namespace
         float flashlightRange;
         float flashlightIntensity;
         float reserved[3];
+        XMFLOAT4X4 view;
+        XMFLOAT4 projection;
         LIGHT_DATA lights[LightBuffer::MAX_LIGHTS];
     };
 
     static_assert(sizeof(LIGHT_DATA) == 32);
-    static_assert(sizeof(LIGHT_BUFFER) == 80 + 32 * LightBuffer::MAX_LIGHTS);
+    static_assert(sizeof(LIGHT_BUFFER) == 160 + 32 * LightBuffer::MAX_LIGHTS);
 }
 
 // 描画ごとに有効な光源をまとめて転送する
-bool LightBuffer::bind(ID3D11DeviceContext* context, const std::vector<Light*>& lights, const Camera& camera)
+bool LightBuffer::bind(ID3D11DeviceContext* context, const std::vector<Light*>& lights, const Camera& camera, ShadowLight& shadow, bool useAO, const std::vector<ContactFlash>& flashes)
 {
+    shadow = {};
     if(!mBuffer && !Device::DirectXManager::createBuffer(nullptr, sizeof(LIGHT_BUFFER),
         D3D11_BIND_CONSTANT_BUFFER, mBuffer.GetAddressOf()))
     {
@@ -49,6 +54,11 @@ bool LightBuffer::bind(ID3D11DeviceContext* context, const std::vector<Light*>& 
     data.useDefault = lights.empty();
     const auto& settings = camera.getSettings();
     data.eye = camera.getPosition();
+    data.useAO = useAO;
+    XMStoreFloat4x4(&data.view, XMMatrixTranspose(camera.getViewMatrix()));
+    XMFLOAT4X4 projection;
+    XMStoreFloat4x4(&projection, camera.getProjectionMatrix());
+    data.projection = {projection._11, projection._22, projection._33, projection._43};
     data.forward = camera.getForward();
     data.fogStart = settings.fogStart;
     data.fogColor = settings.fogColor;
@@ -71,9 +81,23 @@ bool LightBuffer::bind(ID3D11DeviceContext* context, const std::vector<Light*>& 
         }
         else
         {
+            if(!shadow.light && entry.intensity > 0.0f)
+            {
+                shadow = {light, data.count - 1};
+            }
             const XMFLOAT3& dir = light->getDirection();
             entry.vector = {-dir.x, -dir.y, -dir.z};
         }
+    }
+
+    // シーンの常設光源を優先し、残りの枠に新しい閃光から詰める
+    for(auto it = flashes.rbegin(); it != flashes.rend() && data.count < MAX_LIGHTS; ++it)
+    {
+        LIGHT_DATA& entry = data.lights[data.count++];
+        entry.vector = it->position;
+        entry.range = 3.5f;
+        entry.color = {1.0f, 0.24f, 0.025f};
+        entry.intensity = 5.0f * it->strength * it->strength;
     }
 
     context->UpdateSubresource(mBuffer.Get(), 0, nullptr, &data, 0, 0);

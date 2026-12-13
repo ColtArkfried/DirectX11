@@ -8,6 +8,7 @@
 #include "Scene/SceneBuilder.h"
 #include "Scene/Skybox.h"
 #include "Scene/TextureModel.h"
+#include "Scene/PrimitiveModel.h"
 #include "Scene/NormalMapModel.h"
 
 

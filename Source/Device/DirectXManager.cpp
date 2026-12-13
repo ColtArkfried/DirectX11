@@ -359,7 +359,7 @@ HRESULT DirectXManager::compileShader(const WString& path, const String& entryPo
 // -------------------------------------------------------------------
 // テクスチャの作成(キャッシュは ObjectManager が持つ)
 // -------------------------------------------------------------------
-bool DirectXManager::createTexture(const WString& filePath, ID3D11ShaderResourceView** out)
+bool DirectXManager::createTexture(const WString& filePath, ID3D11ShaderResourceView** out, UINT maxSize)
 {
     if(mDevice == nullptr)
     {
@@ -372,11 +372,12 @@ bool DirectXManager::createTexture(const WString& filePath, ID3D11ShaderResource
         mDevice.Get(), mContext.Get(),
         filePath.c_str(),
         nullptr,
-        out
+        out, maxSize
     );
 
     if(FAILED(hr))
     {
+        DUMP(L"テクスチャ: %ls (HRESULT: 0x%08X)", filePath.c_str(), static_cast<UINT>(hr));
         DEBUGBREAK(L"テクスチャのロードに失敗しました");
         return false;
     }

@@ -4,6 +4,7 @@
 
 // 継承元
 #include "BaseObject.h"
+#include "EffectSystem.h"
 
 // リソースの型(MeshListPtr / ShaderPtr など)
 #include "ObjectManager.h"
@@ -48,13 +49,19 @@ namespace Ark
 
             const XMMATRIX& getWorldMatrix() const { return mWorldMatrix; }
 
+            void setEffects(const EffectSettings& settings) { mEffects = settings; }
+            const EffectSettings& getEffects() const { return mEffects; }
+
+            void drawDepth(const RenderContext& rc) { drawMeshes(rc, true); }
+
         protected:
 
             void updateWorldMatrix(void);
 
             // シェーダーと定数バッファをセットし、全メッシュを描画する
-            void drawMeshes(const RenderContext& rc);
+            void drawMeshes(const RenderContext& rc, bool depthOnly = false);
 
+            EffectSettings mEffects;
             XMFLOAT3 mRotation = {0.0f, 0.0f, 0.0f};
             XMFLOAT3 mScale = {1.0f, 1.0f, 1.0f};
 

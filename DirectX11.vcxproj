@@ -159,6 +159,10 @@
     <ClCompile Include="Source\Scene\Camera.cpp" />
     <ClCompile Include="Source\Scene\Light.cpp" />
     <ClCompile Include="Source\Scene\LightBuffer.cpp" />
+    <ClCompile Include="Source\Scene\ShadowMap.cpp" />
+    <ClCompile Include="Source\Scene\DepthMap.cpp" />
+    <ClCompile Include="Source\Scene\EffectSystem.cpp" />
+    <ClCompile Include="Source\Scene\EffectRenderer.cpp" />
     <ClCompile Include="Source\Scene\Model.cpp" />
     <ClCompile Include="Source\Scene\NormalMapModel.cpp" />
     <ClCompile Include="Source\Scene\ObjectManager.cpp" />
@@ -169,6 +173,7 @@
     </ClCompile>
     <ClCompile Include="Source\Scene\Skybox.cpp" />
     <ClCompile Include="Source\Scene\TextureModel.cpp" />
+    <ClCompile Include="Source\Scene\PrimitiveModel.cpp" />
     <ClCompile Include="Source\Utility\PathRegister.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -186,6 +191,10 @@
     <ClInclude Include="Source\Scene\Camera.h" />
     <ClInclude Include="Source\Scene\Light.h" />
     <ClInclude Include="Source\Scene\LightBuffer.h" />
+    <ClInclude Include="Source\Scene\ShadowMap.h" />
+    <ClInclude Include="Source\Scene\DepthMap.h" />
+    <ClInclude Include="Source\Scene\EffectSystem.h" />
+    <ClInclude Include="Source\Scene\EffectRenderer.h" />
     <ClInclude Include="Source\Scene\Model.h" />
     <ClInclude Include="Source\Scene\NormalMapModel.h" />
     <ClInclude Include="Source\Scene\ObjectManager.h" />
@@ -193,6 +202,7 @@
     <ClInclude Include="Source\Scene\SceneBuilder.h" />
     <ClInclude Include="Source\Scene\Skybox.h" />
     <ClInclude Include="Source\Scene\TextureModel.h" />
+    <ClInclude Include="Source\Scene\PrimitiveModel.h" />
     <ClInclude Include="Source\Utility.h" />
     <ClInclude Include="Source\Utility\PathRegister.h" />
     <ClInclude Include="Source\Utility\TexturePathResolver.h" />
@@ -201,8 +211,13 @@
   <ItemGroup>
     <None Include="Data\Json\Layout.json" />
     <None Include="Data\Json\FogCity.json" />
+    <None Include="Data\Json\Effects.json" />
+    <None Include="Data\Json\Primitives.json" />
     <None Include="Data\Assets\nyc\model\nyc.materials.json" />
     <None Include="Shader\Lighting.hlsli" />
+    <None Include="Shader\Primitive.hlsl" />
+    <None Include="Shader\ModelVertex.hlsli" />
+    <None Include="Shader\Effect.hlsl" />
     <None Include="packages.config" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

@@ -96,6 +96,6 @@ float4 PS_Main(PS_INPUT input) : SV_TARGET
         // tn.x * T + tn.y * B + tn.z * N
         N = normalize(mul(tn, float3x3(T, B, N)));
     }
-    float3 color = shadeSurface(texColor.rgb, input.worldPosition, N);
+    float3 color = shadeSurface(texColor.rgb, input.worldPosition, N, input.position.xy);
     return float4(color, texColor.a);
 }

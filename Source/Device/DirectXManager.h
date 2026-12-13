@@ -55,7 +55,7 @@ namespace Ark
             static bool createConstantBuffer(ID3D11Buffer** out);
 
             // 画像ファイルからテクスチャ(SRV)を作る
-            static bool createTexture(const WString& filePath, ID3D11ShaderResourceView** out);
+            static bool createTexture(const WString& filePath, ID3D11ShaderResourceView** out, UINT maxSize = 0);
             static bool createCubeTexture(const WString& filePath, ID3D11ShaderResourceView** out);
 
             // 指定したHLSLをコンパイルして、シェーダーとインプットレイアウトを作る

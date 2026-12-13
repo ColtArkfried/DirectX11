@@ -1,0 +1,27 @@
+{
+  "objects": [
+    {
+      "type": "Camera",
+      "position": [0, 2.3, -7],
+      "lookAt": [0, 0.9, 0],
+      "fogColor": [0.018, 0.026, 0.052],
+      "fogStart": 12,
+      "fogDensity": 0.03
+    },
+    {
+      "type": "DirectionalLight",
+      "direction": [0.5, -1, 0.6],
+      "intensity": 0.9
+    },
+    {
+      "type": "TextureModel",
+      "model": "tower",
+      "position": [0.7, 0, 0],
+      "scale": 0.024,
+      "effects": {
+        "radius": 0.7,
+        "contact": true
+      }
+    }
+  ]
+}

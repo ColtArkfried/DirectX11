@@ -34,6 +34,7 @@ namespace Ark
             std::optional<WString>           texture;   // "texture"  テクスチャ名(解決方法は各オブジェクトが決める)
             std::optional<CameraSettings> camera;
             std::optional<XMFLOAT3> lookAt;
+            EffectSettings effects;
             std::optional<Light> light;       // 検証済みの光源設定
             std::optional<XMFLOAT3> position;  // "position" ワールド座標
             std::optional<XMFLOAT3> rotation;  // "rotation" JSONでは度(degree)。ここではラジアンに変換済み
@@ -101,6 +102,7 @@ namespace Ark
                     }
 
                     T* obj = ObjectManager::createModel<T>(*desc.model);
+                    if(obj) obj->setEffects(desc.effects);
                     return applyDesc(obj, desc);
                 });
             }

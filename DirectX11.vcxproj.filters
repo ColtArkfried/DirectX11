@@ -52,6 +52,18 @@
     <ClCompile Include="Source\Scene\LightBuffer.cpp">
       <Filter>Source\Scene</Filter>
     </ClCompile>
+    <ClCompile Include="Source\Scene\ShadowMap.cpp">
+      <Filter>Source\Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Scene\DepthMap.cpp">
+      <Filter>Source\Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Scene\EffectSystem.cpp">
+      <Filter>Source\Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Scene\EffectRenderer.cpp">
+      <Filter>Source\Scene</Filter>
+    </ClCompile>
     <ClCompile Include="Source\Scene\Model.cpp">
       <Filter>Source\Scene</Filter>
     </ClCompile>
@@ -71,6 +83,9 @@
       <Filter>Source\Scene</Filter>
     </ClCompile>
     <ClCompile Include="Source\Scene\TextureModel.cpp">
+      <Filter>Source\Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Scene\PrimitiveModel.cpp">
       <Filter>Source\Scene</Filter>
     </ClCompile>
   </ItemGroup>
@@ -123,6 +138,18 @@
     <ClInclude Include="Source\Scene\LightBuffer.h">
       <Filter>Source\Scene</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Scene\ShadowMap.h">
+      <Filter>Source\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Scene\DepthMap.h">
+      <Filter>Source\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Scene\EffectSystem.h">
+      <Filter>Source\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Scene\EffectRenderer.h">
+      <Filter>Source\Scene</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Scene\Model.h">
       <Filter>Source\Scene</Filter>
     </ClInclude>
@@ -150,14 +177,28 @@
     <ClInclude Include="Source\Scene\TextureModel.h">
       <Filter>Source\Scene</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Scene\PrimitiveModel.h">
+      <Filter>Source\Scene</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include="Shader\Lighting.hlsli">
       <Filter>Shader</Filter>
     </None>
+    <None Include="Shader\Primitive.hlsl">
+      <Filter>Shader</Filter>
+    </None>
+    <None Include="Shader\ModelVertex.hlsli">
+      <Filter>Shader</Filter>
+    </None>
+    <None Include="Shader\Effect.hlsl">
+      <Filter>Shader</Filter>
+    </None>
     <None Include="packages.config" />
     <None Include="Data\Json\Layout.json" />
     <None Include="Data\Json\FogCity.json" />
+    <None Include="Data\Json\Effects.json" />
+    <None Include="Data\Json\Primitives.json" />
     <None Include="Data\Assets\nyc\model\nyc.materials.json" />
   </ItemGroup>
 </Project>

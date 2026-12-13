@@ -9,12 +9,14 @@
 #include <memory>
 #include <new>
 #include <typeinfo>
+#include <type_traits>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include "../Device/DirectXManager.h"
 #include "ResourceCache.h"
+#include "EffectSystem.h"
 
 // -------------------------------------------------------------------
 // namespace Ark::Scene;
@@ -29,6 +31,7 @@ namespace Ark
         class Light;
         class Skybox;
         class Model;
+        class PrimitiveModel;
 
         // -------------------------------------------------------------------
         // リソースの型
@@ -111,7 +114,7 @@ namespace Ark
             template<typename T, typename... Args>
             static T* createModel(const WString& key, Args&&... args)
             {
-                MeshListPtr meshes = acquireMeshes<typename T::VERTEX>(key);
+                MeshListPtr meshes = acquireMeshes<T>(key);
                 if(meshes == nullptr)
                 {
                     return nullptr;
@@ -125,6 +128,10 @@ namespace Ark
                 }
 
                 T* obj = construct<T>(std::forward<Args>(args)...);
+                if constexpr(std::is_same_v<T, PrimitiveModel>)
+                {
+                    obj->setShape(key);
+                }
                 obj->attach(meshes, shader);
                 obj->setup();
 
@@ -143,6 +150,8 @@ namespace Ark
 
             // 座標関連の処理
             static void updateAll(void);
+            static const std::vector<Model*>& getModels() { return mModels; }
+            static void emitEffect(EffectEvent event, const XMFLOAT3& position);
 
             // 描画処理
             static void drawAll(void);
@@ -216,7 +225,7 @@ namespace Ark
             // 派生クラスの型によってカテゴリ別配列に振り分ける
             static void registerObject(Camera* camera) { mCameras.push_back(camera); }
             static void registerObject(Light* light) { mLights.push_back(light); }
-            static void registerObject(Model* model) { mModels.push_back(model); }
+            static void registerObject(Model* model);
             static void registerObject(Skybox* skybox) { mSkyboxes.push_back(skybox); }
 
             /*------------------------------------------------------
@@ -243,7 +252,8 @@ namespace Ark
 
             // メッシュの取得(未読み込みなら読み込む)。失敗したら nullptr
             // 同じモデルでも、頂点の型が違えば別々に保持する
-            template<typename V> static MeshListPtr acquireMeshes(const WString& key);
+            template<typename T> static MeshListPtr acquireMeshes(const WString& name);
+            static bool buildPrimitive(const WString& key, IMPORTED_MODEL& out);
 
             // ファイルを読み込み、モデルデータとマテリアルを作る(Assimp を使う部分)
             static bool importModel(const WString& key, bool needsTangents, IMPORTED_MODEL& out);
@@ -287,9 +297,12 @@ namespace Ark
         // -------------------------------------------------------------------
         // メッシュの取得(頂点の型 V への変換とバッファ作成)
         // -------------------------------------------------------------------
-        template<typename V>
-        MeshListPtr ObjectManager::acquireMeshes(const WString& key)
+        template<typename T>
+        MeshListPtr ObjectManager::acquireMeshes(const WString& name)
         {
+            using V = typename T::VERTEX;
+            constexpr bool primitive = std::is_same_v<T, PrimitiveModel>;
+            const WString key = primitive ? L"primitive:" + name : name;
             const size_t format = typeid(V).hash_code();
 
             // キャッシュに存在すれば、それを返す
@@ -306,7 +319,11 @@ namespace Ark
             // 頂点形式に接線が含まれる場合だけ、読み込み時に接線を計算する
             constexpr bool needsTangents = requires(V v) { v.tangent; };
             IMPORTED_MODEL imported;
-            if(!importModel(key, needsTangents, imported))
+            if constexpr(primitive)
+            {
+                if(!buildPrimitive(name, imported)) return nullptr;
+            }
+            else if(!importModel(key, needsTangents, imported))
             {
                 return nullptr;
             }

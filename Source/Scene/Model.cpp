@@ -61,20 +61,22 @@ void Model::updateWorldMatrix(void)
     }
 }
 
-void Model::drawMeshes(const RenderContext& rc)
+void Model::drawMeshes(const RenderContext& rc, bool depthOnly)
 {
     if(!mMeshes || !mShader || !mConstantBuffer) return;
 
     ID3D11DeviceContext* context = rc.pContext;
     if(!context) return;
 
-    // サンプラー
-    ComPtr<ID3D11SamplerState> sampler = DirectXManager::getSamplerState();
-    context->PSSetSamplers(0, 1, sampler.GetAddressOf());
+    if(!depthOnly)
+    {
+        ComPtr<ID3D11SamplerState> sampler = DirectXManager::getSamplerState();
+        context->PSSetSamplers(0, 1, sampler.GetAddressOf());
+    }
 
     // シェーダーをバインド
     context->VSSetShader(mShader->pVS.Get(), nullptr, 0);
-    context->PSSetShader(mShader->pPS.Get(), nullptr, 0);
+    context->PSSetShader(depthOnly ? nullptr : mShader->pPS.Get(), nullptr, 0);
     context->IASetInputLayout(mShader->pLayout.Get());
 
     // トポロジーを設定
@@ -104,14 +106,17 @@ void Model::drawMeshes(const RenderContext& rc)
         context->IASetVertexBuffers(0, 1, mesh.pVertex.GetAddressOf(), &stride, &offset);
         context->IASetIndexBuffer(mesh.pIndex.Get(), DXGI_FORMAT_R32_UINT, 0);
 
-        // テクスチャをスロット0〜に一括セット(マテリアルに無いスロットは nullptr)
-        ID3D11ShaderResourceView* views[TEX_MAX] = {};
-        for(int t = 0; t < TEX_MAX; ++t)
+        if(!depthOnly)
         {
-            const TexturePtr& tex = mesh.pMaterial->pTextures[t];
-            views[t] = tex ? tex->pView.Get() : nullptr;
+            // テクスチャをスロット0〜に一括セット(マテリアルに無いスロットは nullptr)
+            ID3D11ShaderResourceView* views[TEX_MAX] = {};
+            for(int t = 0; t < TEX_MAX; ++t)
+            {
+                const TexturePtr& tex = mesh.pMaterial->pTextures[t];
+                views[t] = tex ? tex->pView.Get() : nullptr;
+            }
+            context->PSSetShaderResources(0, TEX_MAX, views);
         }
-        context->PSSetShaderResources(0, TEX_MAX, views);
 
         // 描画実行
         context->DrawIndexed(mesh.indexCount, 0, 0);

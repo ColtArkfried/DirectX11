@@ -13,34 +13,43 @@ std::unordered_map<WString, ShaderPtr>  ResourceCache::mShaders;
 namespace
 {
     // 読み込みに成功したものだけをキャッシュする
+    template<typename Create>
     TexturePtr loadTexture(std::unordered_map<WString, TexturePtr>& cache,
-        const WString& path, bool (*create)(const WString&, ID3D11ShaderResourceView**))
+        const WString& key, Create create)
     {
-        auto it = cache.find(path);
+        auto it = cache.find(key);
         if(it != cache.end())
         {
             return it->second;
         }
 
         auto texture = std::make_shared<TEXTURE>();
-        if(!create(path, texture->pView.GetAddressOf()))
+        if(!create(texture->pView.GetAddressOf()))
         {
             return nullptr;
         }
 
-        cache.emplace(path, texture);
+        cache.emplace(key, texture);
         return texture;
     }
 }
 
-TexturePtr ResourceCache::acquireTexture(const WString& path)
+TexturePtr ResourceCache::acquireTexture(const WString& path, UINT maxSize)
 {
-    return loadTexture(mTextures, path, DirectXManager::createTexture);
+    // 同じ画像でも読み込み解像度が異なる場合は別に保持する
+    const WString key = path + L"|" + std::to_wstring(maxSize);
+    return loadTexture(mTextures, key, [&](ID3D11ShaderResourceView** out)
+    {
+        return DirectXManager::createTexture(path, out, maxSize);
+    });
 }
 
 TexturePtr ResourceCache::acquireCubeTexture(const WString& path)
 {
-    return loadTexture(mCubeTextures, path, DirectXManager::createCubeTexture);
+    return loadTexture(mCubeTextures, path, [&](ID3D11ShaderResourceView** out)
+    {
+        return DirectXManager::createCubeTexture(path, out);
+    });
 }
 
 ShaderPtr ResourceCache::acquireShader(const WString& hlslPath, const D3D11_INPUT_ELEMENT_DESC* layout, UINT count)

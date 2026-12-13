@@ -1,0 +1,89 @@
+{
+    "objects": [
+        {
+            "type": "Camera",
+            "position": [ 3.0, 3.1, -6.0 ],
+            "lookAt": [ 0, 0.7, 0 ],
+            "walkSpeed": 4.0,
+            "fogColor": [ 0.61, 0.69, 0.78 ],
+            "fogStart": 14,
+            "fogDensity": 0.045
+        },
+        {
+            "type": "DirectionalLight",
+            "direction": [ 0.5, -1.0, 0.45 ],
+            "intensity": 0.96
+        },
+        {
+            "type": "DirectionalLight",
+            "direction": [ -0.8, -0.1, 0.6 ],
+            "intensity": 0.42
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "floor",
+            "position": [ 0, 0, 0 ],
+            "scale": [ 100, 0, 100 ]
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 1, 0.5, 10 ],
+            "scale": 1
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 0, 0.5, 10 ],
+            "scale": 1
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ -1, 0.5, 10 ],
+            "scale": 1
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 1, 1.5, 10 ],
+            "scale": 1
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 0, 1.5, 10 ],
+            "scale": 1
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ -1, 1.5, 10 ],
+            "scale": 1
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 1, 2.5, 10 ],
+            "scale": 1
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 0, 2.5, 10 ],
+            "scale": 1
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ -1, 2.5, 10 ],
+            "scale": 1
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "sphere",
+            "position": [ 1.5, 1, 0 ],
+            "scale": 1
+        }
+    ]
+}

@@ -1,4 +1,5 @@
 ﻿#include "Build.h"
+#include <algorithm>
 #include "Common.h"
 #include "Utility.h"
 #include "Display.h"
@@ -46,9 +47,17 @@ int main(int argc, char* argv[])
     SceneBuilder::registerModel<NormalMapModel>(L"NormalMapModel");
     SceneBuilder::registerModel<TextureModel>(L"TextureModel");
 
-    // --city で霧の街を起動する
+    SceneBuilder::registerModel<PrimitiveModel>(L"PrimitiveModel");
+
+    // 起動引数に応じたテストシーンを読み込む
     const bool city = argc > 1 && String(argv[1]) == "--city";
-    const bool sceneLoaded = SceneBuilder::load(city ? L"Data/Json/FogCity.json" : L"Data/Json/Layout.json");
+    const bool demo = argc > 1 && String(argv[1]) == "--effects";
+    const bool primitives = argc > 1 && String(argv[1]) == "--primitives";
+    const bool sceneLoaded = SceneBuilder::load(primitives ? L"Data/Json/Primitives.json" :
+        demo ? L"Data/Json/Effects.json" :
+        city ? L"Data/Json/FogCity.json" : L"Data/Json/Layout.json");
+    TextureModel* movingTower = nullptr;
+    float elapsed = 0.0f;
 
     // メインループ
     MSG msg = {0};
@@ -64,6 +73,41 @@ int main(int argc, char* argv[])
             FrameController::beginFrame(60.0f);
 
             Input::update();
+
+            // デモでは塔を生成し、接触させた後に破棄する
+            if(demo)
+            {
+                if(!movingTower && elapsed == 0.0f)
+                {
+                    movingTower = ObjectManager::createModel<TextureModel>(L"tower");
+                    if(movingTower)
+                    {
+                        movingTower->setScale(0.016f, 0.016f, 0.016f);
+                        movingTower->setEffects({.spawn = true, .destroy = true, .radius = 0.5f});
+                    }
+                }
+                elapsed += FrameController::getDeltaTime();
+                if(movingTower)
+                {
+                    const float travel = std::clamp(elapsed - 0.4f, 0.0f, 2.05f);
+                    movingTower->setPosition(-2.5f + travel, 0.0f, 0.0f);
+                    if(elapsed >= 3.5f)
+                    {
+                        movingTower->deleteObject();
+                        movingTower = nullptr;
+                    }
+                }
+                if(elapsed >= 5.0f) elapsed = 0.0f;
+            }
+
+            // 検証シーンでは画面中央に向けて球を一つ飛ばす
+            if(!city && !demo && (Input::isMouseTrigger(MouseButton::eLeft) || Input::isKeyTrigger(VK_SPACE)))
+            {
+                if(const Camera* camera = ObjectManager::getMainCamera())
+                {
+                    PrimitiveModel::launchSphere(camera->getPosition(), camera->getForward());
+                }
+            }
 
             ObjectManager::updateAll();
 

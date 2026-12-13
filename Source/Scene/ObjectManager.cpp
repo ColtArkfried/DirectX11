@@ -1,7 +1,9 @@
 ﻿#include "../Utility.h"
 #include "../Device.h"
 #include "../Scene.h"
-#include "LightBuffer.h"
+#include "ShadowMap.h"
+#include "EffectRenderer.h"
+#include "../Display/FrameController.h"
 
 #include <cmath>
 #include <filesystem>
@@ -19,6 +21,11 @@
 namespace
 {
     LightBuffer lightBuffer;
+    ShadowMap shadowMap;
+    ShadowMap flashlightMap;
+    DepthMap cameraDepth;
+    EffectSystem effects;
+    EffectRenderer effectRenderer;
 }
 
 std::vector<BaseObject*>                       ObjectManager::mAllObjects;
@@ -31,6 +38,17 @@ std::unordered_map<size_t, std::vector<void*>> ObjectManager::mPools;
 std::unordered_map<WString, std::unordered_map<size_t, std::shared_ptr<std::vector<MESH_RESOURCE>>>> ObjectManager::mMeshes;
 std::unordered_map<WString, std::shared_ptr<const MATERIAL>>         ObjectManager::mMaterials;
 std::unordered_map<WString, std::vector<WString>>                    ObjectManager::mModelMaterialKeys;
+
+void ObjectManager::registerObject(Model* model)
+{
+    mModels.push_back(model);
+    effects.track(model);
+}
+
+void ObjectManager::emitEffect(EffectEvent event, const XMFLOAT3& position)
+{
+    effects.emit(event, position);
+}
 
 // -------------------------------------------------------------------
 // 更新
@@ -79,7 +97,11 @@ void ObjectManager::updateAll(void)
         }
     }
 
-    // 4. 3Dモデルの並べ替え (アルファブレンドを考慮したZソート)
+    // 移動後の位置でイベントを処理し、削除対象を描画前に回収する
+    effects.update(Display::FrameController::getDeltaTime());
+    removeGarbage();
+
+    // 5. 3Dモデルの並べ替え (アルファブレンドを考慮したZソート)
     // ※半透明オブジェクトを描画する場合は、カメラから遠い順(奥から手前)にソートする必要があります。
     if(!mModels.empty() && !mCameras.empty())
     {
@@ -133,7 +155,23 @@ void ObjectManager::drawAll(void)
     }
 
     // 天球には照明を適用せず、モデルの描画前に一度だけ光源を設定する
-    if(mModels.empty() || !lightBuffer.bind(context.Get(), mLights, *camera)) return;
+    LightBuffer::ShadowLight shadow;
+    if(mModels.empty())
+    {
+        effectRenderer.draw(mainContext, effects.getParticles());
+        return;
+    }
+    D3D11_VIEWPORT viewport = {};
+    UINT count = 1;
+    context->RSGetViewports(&count, &viewport);
+    if(!count || viewport.Width < 1 || viewport.Height < 1) return;
+
+    // メイン画面と同じ画角で環境遮蔽用の深度を生成する
+    const bool useAO = cameraDepth.render(mainContext, mModels,
+        static_cast<UINT>(viewport.Width), static_cast<UINT>(viewport.Height), 6);
+    if(!lightBuffer.bind(context.Get(), mLights, *camera, shadow, useAO, effects.getFlashes())) return;
+    shadowMap.render(context.Get(), mModels, *camera, shadow);
+    flashlightMap.renderFlashlight(context.Get(), mModels, *camera);
 
     // ソート済みの3Dモデルを描画
     for(size_t i = 0; i < mModels.size(); ++i)
@@ -144,6 +182,7 @@ void ObjectManager::drawAll(void)
             model->draw(mainContext);
         }
     }
+    effectRenderer.draw(mainContext, effects.getParticles());
 }
 
 // -------------------------------------------------------------------
@@ -172,6 +211,10 @@ void ObjectManager::removeGarbage(void)
     swapAndPopGarbage(mCameras);
     swapAndPopGarbage(mLights);
     swapAndPopGarbage(mSkyboxes);
+    for(Model* model : mModels)
+    {
+        if(model->getDeleteFlag()) effects.forget(model);
+    }
     swapAndPopGarbage(mModels);
 
     // マスター配列からの Swap and Pop と、プールへのメモリ返却
@@ -203,6 +246,10 @@ void ObjectManager::removeGarbage(void)
 
 void ObjectManager::cleanupAll(void)
 {
+    // シーン終了時には破棄演出を発生させない
+    effects = {};
+    effectRenderer = {};
+
     // 1. 現在アクティブなオブジェクトの終了処理と完全解放
     for(auto* obj : mAllObjects)
     {
@@ -214,6 +261,9 @@ void ObjectManager::cleanupAll(void)
     mAllObjects.clear();
     mCameras.clear();
     mLights.clear();
+    cameraDepth = {};
+    flashlightMap = {};
+    shadowMap = {};
     lightBuffer.cleanup();
     mSkyboxes.clear();
     mModels.clear();
@@ -244,21 +294,31 @@ namespace
             std::u8string(reinterpret_cast<const char8_t*>(s.data()), s.size())).wstring();
     }
 
-    // FBXに基本色の画像がない場合だけ、同名の .materials.json で補う
-    using DiffuseFallbacks = std::unordered_map<WString, WString>;
+    // モデルごとのテクスチャ設定と、基本色が未指定の場合の対応表
+    struct MaterialSettings
+    {
+        UINT maxTextureSize = 0; // 0 はデバイスの既定上限
+        std::unordered_map<WString, WString> diffuse;
+    };
 
-    DiffuseFallbacks readDiffuseFallbacks(std::filesystem::path modelPath)
+    MaterialSettings readMaterialSettings(std::filesystem::path modelPath)
     {
         modelPath.replace_extension(L".materials.json");
         std::ifstream file(modelPath);
         if(!file) return {};
 
-        DiffuseFallbacks paths;
+        MaterialSettings settings;
         const auto root = nlohmann::json::parse(file, nullptr, false);
         if(!root.is_object())
         {
             DUMP(L"テクスチャ対応表が不正です: %ls", modelPath.c_str());
             return {};
+        }
+
+        auto limit = root.find("maxTextureSize");
+        if(limit != root.end() && limit->is_number_unsigned() && *limit <= D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION)
+        {
+            settings.maxTextureSize = limit->get<UINT>();
         }
 
         // matched は名前や画像から推定した対応、substitutes は代替素材
@@ -271,10 +331,10 @@ namespace
                 if(!it->is_string()) continue;
                 const std::filesystem::path name = utf8ToWide(it->get<std::string>());
                 if(name.empty() || name.has_parent_path() || !name.has_extension()) continue;
-                paths.emplace(utf8ToWide(it.key()), name.wstring());
+                settings.diffuse.emplace(utf8ToWide(it.key()), name.wstring());
             }
         }
-        return paths;
+        return settings;
     }
 
     // テクスチャを1枚読み込む(types は先に書いたタイプを優先して探す)
@@ -282,7 +342,7 @@ namespace
     bool loadTexture(const aiScene* scene, const aiMaterial* mat,
                      std::initializer_list<aiTextureType> types, UINT index,
                      const std::filesystem::path& modelPath, const std::filesystem::path& assetRoot,
-                     TexturePtr& out, bool& failed)
+                     TexturePtr& out, UINT maxSize, bool& failed)
     {
         for(aiTextureType type : types)
         {
@@ -303,7 +363,7 @@ namespace
                 continue;
             }
 
-            out = ResourceCache::acquireTexture(texPath);
+            out = ResourceCache::acquireTexture(texPath, maxSize);
             if(out == nullptr)
             {
                 DUMP(L"テクスチャのファイルは見つかりましたが、読み込みに失敗しました");
@@ -318,25 +378,25 @@ namespace
     // aiMaterial からマテリアルを作る(mat が nullptr なら、テクスチャ無しのマテリアル)
     std::shared_ptr<MATERIAL> buildMaterial(const aiScene* scene, const aiMaterial* mat, const WString& name,
                                             const std::filesystem::path& modelPath, const std::filesystem::path& assetRoot,
-                                            const WString& modelName, const DiffuseFallbacks& fallbacks, bool& failed)
+                                            const WString& modelName, const MaterialSettings& settings, bool& failed)
     {
         auto material = std::make_shared<MATERIAL>();
         material->name = name;
 
         if(mat != nullptr)
         {
-            loadTexture(scene, mat, {aiTextureType_DIFFUSE, aiTextureType_BASE_COLOR}, 0, modelPath, assetRoot, material->pTextures[TEX_DIFFUSE], failed);
-            loadTexture(scene, mat, {aiTextureType_DIFFUSE}, 1, modelPath, assetRoot, material->pTextures[TEX_DIFFUSE2], failed);
-            loadTexture(scene, mat, {aiTextureType_NORMALS, aiTextureType_HEIGHT}, 0, modelPath, assetRoot, material->pTextures[TEX_NORMAL], failed);
-            loadTexture(scene, mat, {aiTextureType_SPECULAR}, 0, modelPath, assetRoot, material->pTextures[TEX_SPECULAR], failed);
+            loadTexture(scene, mat, {aiTextureType_DIFFUSE, aiTextureType_BASE_COLOR}, 0, modelPath, assetRoot, material->pTextures[TEX_DIFFUSE], settings.maxTextureSize, failed);
+            loadTexture(scene, mat, {aiTextureType_DIFFUSE}, 1, modelPath, assetRoot, material->pTextures[TEX_DIFFUSE2], settings.maxTextureSize, failed);
+            loadTexture(scene, mat, {aiTextureType_NORMALS, aiTextureType_HEIGHT}, 0, modelPath, assetRoot, material->pTextures[TEX_NORMAL], settings.maxTextureSize, failed);
+            loadTexture(scene, mat, {aiTextureType_SPECULAR}, 0, modelPath, assetRoot, material->pTextures[TEX_SPECULAR], settings.maxTextureSize, failed);
         }
 
         // FBXの参照を優先し、未解決のときだけ対応表、モデルと同名の画像の順で探す
         if(!material->pTextures[TEX_DIFFUSE])
         {
             WString texPath;
-            auto entry = fallbacks.find(name);
-            if(entry != fallbacks.end())
+            auto entry = settings.diffuse.find(name);
+            if(entry != settings.diffuse.end())
             {
                 const auto path = assetRoot / L"texture" / entry->second;
                 std::error_code ec;
@@ -356,7 +416,7 @@ namespace
             }
             if(!texPath.empty())
             {
-                material->pTextures[TEX_DIFFUSE] = ResourceCache::acquireTexture(texPath);
+                material->pTextures[TEX_DIFFUSE] = ResourceCache::acquireTexture(texPath, settings.maxTextureSize);
                 if(material->pTextures[TEX_DIFFUSE] == nullptr)
                 {
                     DUMP(L"テクスチャのファイルは見つかりましたが、読み込みに失敗しました");
@@ -447,13 +507,14 @@ bool ObjectManager::importModel(const WString& modelName, bool needsTangents, IM
 
     if(!scene || (scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE) || !scene->mRootNode)
     {
+        DUMP(L"モデル: %ls (%ls)", modelPath.c_str(), utf8ToWide(importer.GetErrorString()).c_str());
         DEBUGBREAK(L"エラー:3Dモデルの読み込みに失敗しました");
         return false;
     }
 
     // 2. シーンに含まれるマテリアルを、1つずつ作る(メッシュごとではなくマテリアルごとに1回だけ)
     //    マテリアルが1つも無いモデルには、テクスチャ無しのマテリアルを1つ用意する
-    const auto fallbacks = readDiffuseFallbacks(modelPath);
+    const auto settings = readMaterialSettings(modelPath);
     bool texFailed = false;
     std::unordered_set<WString> usedNames;
     const unsigned int materialCount = (scene->mNumMaterials > 0) ? scene->mNumMaterials : 1u;
@@ -497,7 +558,7 @@ bool ObjectManager::importModel(const WString& modelName, bool needsTangents, IM
     #endif
 
         out.materials.push_back(
-            buildMaterial(scene, mat, name, modelPath, assetRoot, modelName, fallbacks, texFailed));
+            buildMaterial(scene, mat, name, modelPath, assetRoot, modelName, settings, texFailed));
     }
 
     if(texFailed)

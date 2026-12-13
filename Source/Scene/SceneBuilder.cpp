@@ -108,6 +108,30 @@ namespace
                     continue;
                 }
             }
+            if(k == "effects" && o.contains("model"))
+            {
+                if(!it->is_object()) throw std::runtime_error("effects はオブジェクトで指定してください");
+                for(auto& [key, value] : it->items())
+                {
+                    if(key == "radius")
+                    {
+                        if(!value.is_number() || !std::isfinite(value.get<float>()) || value.get<float>() < 0.0f)
+                        {
+                            throw std::runtime_error("effects.radius は0以上の有限の数値を指定してください");
+                        }
+                        d.effects.radius = value.get<float>();
+                    }
+                    else if(key == "spawn") d.effects.spawn = value.get<bool>();
+                    else if(key == "contact") d.effects.contact = value.get<bool>();
+                    else if(key == "destroy") d.effects.destroy = value.get<bool>();
+                    else throw std::runtime_error("未知の effects キーです: " + key);
+                }
+                if(d.effects.contact && d.effects.radius <= 0.0f)
+                {
+                    throw std::runtime_error("接触エフェクトには正の effects.radius が必要です");
+                }
+                continue;
+            }
             if(k != "type" && k != "model" && k != "position" && k != "rotation" && k != "scale" && k != "texture")
             {
                 throw std::runtime_error("未知のキーです: " + k);
