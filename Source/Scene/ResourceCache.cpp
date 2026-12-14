@@ -34,13 +34,13 @@ namespace
     }
 }
 
-TexturePtr ResourceCache::acquireTexture(const WString& path, UINT maxSize)
+TexturePtr ResourceCache::acquireTexture(const WString& path, UINT maxSize, bool srgb)
 {
     // 同じ画像でも読み込み解像度が異なる場合は別に保持する
-    const WString key = path + L"|" + std::to_wstring(maxSize);
+    const WString key = path + L"|" + std::to_wstring(maxSize) + (srgb ? L"|srgb" : L"|linear");
     return loadTexture(mTextures, key, [&](ID3D11ShaderResourceView** out)
     {
-        return DirectXManager::createTexture(path, out, maxSize);
+        return DirectXManager::createTexture(path, out, maxSize, srgb);
     });
 }
 

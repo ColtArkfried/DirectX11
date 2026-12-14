@@ -12,16 +12,30 @@ namespace Ark::Scene
     {
     public:
 
+        enum class Range
+        {
+            Wide,
+            Near
+        };
+
         void render(ID3D11DeviceContext* context, const std::vector<Model*>& models,
-            const Camera& camera, const LightBuffer::ShadowLight& shadow);
+            const Camera& camera, const LightBuffer::ShadowLight& shadow, Range range);
 
         void renderFlashlight(ID3D11DeviceContext* context, const std::vector<Model*>& models,
             const Camera& camera);
 
     private:
 
+        // ピクセルシェーダーの定数バッファ番号に対応
+        enum class Pass : UINT
+        {
+            Wide = 3,
+            Flashlight = 4,
+            Near = 5
+        };
+
         void renderLight(const RenderContext& rc, const std::vector<Model*>& models,
-            bool flashlight, UINT number, const XMFLOAT3& origin);
+            Pass pass, UINT number, const XMFLOAT3& origin);
 
         bool setup(ID3D11Device* device, bool flashlight);
 

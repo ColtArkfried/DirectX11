@@ -2,6 +2,7 @@
 #include "../Device.h"
 #include "../Scene.h"
 #include "ShadowMap.h"
+#include "../Display/ScreenReflections.h"
 #include "EffectRenderer.h"
 #include "../Display/FrameController.h"
 
@@ -22,6 +23,7 @@ namespace
 {
     LightBuffer lightBuffer;
     ShadowMap shadowMap;
+    ShadowMap nearShadowMap;
     ShadowMap flashlightMap;
     DepthMap cameraDepth;
     EffectSystem effects;
@@ -128,7 +130,7 @@ void ObjectManager::updateAll(void)
 // -------------------------------------------------------------------
 // 描画
 // -------------------------------------------------------------------
-uint64_t ObjectManager::drawAll(void)
+uint64_t ObjectManager::drawAll(const Ark::Display::ScreenReflections* reflections)
 {
     RenderContext mainContext = {};
     ComPtr<ID3D11DeviceContext> context = DirectXManager::getContext();
@@ -148,6 +150,7 @@ uint64_t ObjectManager::drawAll(void)
     // 霧があるときは無限遠を背景色で表現する
     if(camera->getSettings().fogDensity == 0.0f)
     {
+        mainContext.skyColor = camera->getSettings().skyColor();
         for(Skybox* skybox : mSkyboxes)
         {
             if(skybox->getProcessFlag() && !skybox->getDeleteFlag()) skybox->draw(mainContext);
@@ -170,9 +173,19 @@ uint64_t ObjectManager::drawAll(void)
     const bool useAO = cameraDepth.render(mainContext, mModels,
         static_cast<UINT>(viewport.Width), static_cast<UINT>(viewport.Height), 6);
     if(!lightBuffer.bind(context.Get(), mLights, *camera, shadow, useAO, effects.getFlashes())) return mainContext.triangles;
-    shadowMap.render(context.Get(), mModels, *camera, shadow);
+    shadowMap.render(context.Get(), mModels, *camera, shadow, ShadowMap::Range::Wide);
+    nearShadowMap.render(context.Get(), mModels, *camera, shadow, ShadowMap::Range::Near);
     flashlightMap.renderFlashlight(context.Get(), mModels, *camera);
 
+    // 霧で背景を隠す場合も環境光は維持する
+    ID3D11ShaderResourceView* emptyEnvironment[2] = {};
+    context->PSSetShaderResources(7, 2, emptyEnvironment);
+    for(Skybox* skybox : mSkyboxes)
+    {
+        if(skybox->getProcessFlag() && !skybox->getDeleteFlag()) skybox->bindEnvironment(context.Get());
+    }
+
+    if(reflections) reflections->begin(context.Get());
     // ソート済みの3Dモデルを描画
     for(size_t i = 0; i < mModels.size(); ++i)
     {
@@ -182,6 +195,7 @@ uint64_t ObjectManager::drawAll(void)
             model->draw(mainContext);
         }
     }
+    if(reflections) reflections->end(context.Get());
     effectRenderer.draw(mainContext, effects.getParticles());
     return mainContext.triangles;
 }
@@ -265,6 +279,7 @@ void ObjectManager::cleanupAll(void)
     cameraDepth = {};
     flashlightMap = {};
     shadowMap = {};
+    nearShadowMap = {};
     lightBuffer.cleanup();
     mSkyboxes.clear();
     mModels.clear();
@@ -364,7 +379,8 @@ namespace
                 continue;
             }
 
-            out = ResourceCache::acquireTexture(texPath, maxSize);
+            out = ResourceCache::acquireTexture(texPath, maxSize,
+                type == aiTextureType_DIFFUSE || type == aiTextureType_BASE_COLOR);
             if(out == nullptr)
             {
                 DUMP(L"テクスチャのファイルは見つかりましたが、読み込みに失敗しました");

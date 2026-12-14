@@ -359,7 +359,7 @@ HRESULT DirectXManager::compileShader(const WString& path, const String& entryPo
 // -------------------------------------------------------------------
 // テクスチャの作成(キャッシュは ObjectManager が持つ)
 // -------------------------------------------------------------------
-bool DirectXManager::createTexture(const WString& filePath, ID3D11ShaderResourceView** out, UINT maxSize)
+bool DirectXManager::createTexture(const WString& filePath, ID3D11ShaderResourceView** out, UINT maxSize, bool srgb)
 {
     if(mDevice == nullptr)
     {
@@ -368,11 +368,10 @@ bool DirectXManager::createTexture(const WString& filePath, ID3D11ShaderResource
     }
 
     // 縮小表示時のちらつきを抑えるため、対応する画像ではミップマップを生成する
-    HRESULT hr = CreateWICTextureFromFile(
+    HRESULT hr = CreateWICTextureFromFileEx(
         mDevice.Get(), mContext.Get(),
-        filePath.c_str(),
-        nullptr,
-        out, maxSize
+        filePath.c_str(), maxSize, D3D11_USAGE_DEFAULT, D3D11_BIND_SHADER_RESOURCE, 0, 0,
+        srgb ? WIC_LOADER_FORCE_SRGB : WIC_LOADER_IGNORE_SRGB, nullptr, out
     );
 
     if(FAILED(hr))
@@ -454,7 +453,7 @@ bool DirectXManager::createCubeTexture(const WString& filePath, ID3D11ShaderReso
     desc.Height = faceSize;
     desc.MipLevels = 1;
     desc.ArraySize = 6;
-    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
     desc.SampleDesc.Count = 1;
     desc.Usage = D3D11_USAGE_DEFAULT;
     desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;

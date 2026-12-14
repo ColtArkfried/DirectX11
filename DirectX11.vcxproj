@@ -152,6 +152,7 @@
     <ClCompile Include="Source\Device\DirectXManager.cpp" />
     <ClCompile Include="Source\Device\Input.cpp" />
     <ClCompile Include="Source\Display\FrameController.cpp" />
+    <ClCompile Include="Source\Display\ScreenReflections.cpp" />
     <ClCompile Include="Source\Display\Bloom.cpp" />
     <ClCompile Include="Source\Display\FrameOverlay.cpp" />
     <ClCompile Include="Source\Display\RenderTarget.cpp" />
@@ -176,6 +177,7 @@
     <ClCompile Include="Source\Scene\Skybox.cpp" />
     <ClCompile Include="Source\Scene\TextureModel.cpp" />
     <ClCompile Include="Source\Scene\SkinnedModel.cpp" />
+    <ClCompile Include="Source\Scene\StreetCollision.cpp" />
     <ClCompile Include="Source\Scene\CharacterController.cpp" />
     <ClCompile Include="Source\Scene\PrimitiveModel.cpp" />
     <ClCompile Include="Source\Utility\PathRegister.cpp" />
@@ -188,6 +190,7 @@
     <ClInclude Include="Source\Device\Input.h" />
     <ClInclude Include="Source\Display.h" />
     <ClInclude Include="Source\Display\FrameController.h" />
+    <ClInclude Include="Source\Display\ScreenReflections.h" />
     <ClInclude Include="Source\Display\Bloom.h" />
     <ClInclude Include="Source\Display\FrameOverlay.h" />
     <ClInclude Include="Source\Display\RenderTarget.h" />
@@ -209,6 +212,7 @@
     <ClInclude Include="Source\Scene\Skybox.h" />
     <ClInclude Include="Source\Scene\TextureModel.h" />
     <ClInclude Include="Source\Scene\SkinnedModel.h" />
+    <ClInclude Include="Source\Scene\StreetCollision.h" />
     <ClInclude Include="Source\Scene\CharacterController.h" />
     <ClInclude Include="Source\Scene\PrimitiveModel.h" />
     <ClInclude Include="Source\Utility.h" />
@@ -224,9 +228,11 @@
     <None Include="Data\Json\Effects.json" />
     <None Include="Data\Json\Primitives.json" />
     <None Include="Data\Assets\nyc\model\nyc.materials.json" />
+    <None Include="Shader\Environment.hlsl" />
     <None Include="Shader\Lighting.hlsli" />
     <None Include="Shader\Primitive.hlsl" />
     <None Include="Shader\ModelVertex.hlsli" />
+    <None Include="Shader\ScreenReflections.hlsl" />
     <None Include="Shader\Bloom.hlsl" />
     <None Include="Shader\Skinned.hlsl" />
     <None Include="Shader\Effect.hlsl" />

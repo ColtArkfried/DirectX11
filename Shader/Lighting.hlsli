@@ -1,3 +1,18 @@
+// DirectXManager::CONSTANT_BUFFER と同順。頂点とピクセルの両方で共有する
+cbuffer ConstantBuffer : register(b0)
+{
+    matrix world;
+    matrix view;
+    matrix projection;
+    float4 baseColor;
+    float4 surface;
+    float4 normalScale;
+};
+
+SamplerState gSampler : register(s0);
+TextureCube<float4> gIrradiance : register(t7);
+TextureCube<float4> gReflection : register(t8);
+
 // LightBuffer.cpp の LIGHT_DATA、LIGHT_BUFFER と同じ順序で受け取る
 struct LightData
 {
@@ -12,7 +27,7 @@ cbuffer LightBuffer : register(b2)
     uint gLightCount;
     uint gUseDefaultLight;
     uint gUseAO;
-    uint gLightPadding;
+    uint gDiffuseOnlyMask;
     float3 gEye;
     float gFogStart;
     float3 gFogColor;
@@ -20,7 +35,7 @@ cbuffer LightBuffer : register(b2)
     float3 gForward;
     float gFlashlightRange;
     float gFlashlightIntensity;
-    float3 gReserved;
+    float3 gLampOrigin;
     matrix gView;
     float4 gProjection;
     LightData gLights[16];
@@ -31,6 +46,13 @@ cbuffer ShadowBuffer : register(b3)
     matrix gLightViewProjection;
     uint gShadowLightNumber;
     float3 gShadowPadding;
+};
+
+cbuffer NearShadowBuffer : register(b5)
+{
+    matrix gNearLightViewProjection;
+    uint gNearLightNumber;
+    float3 gNearPadding;
 };
 
 cbuffer FlashlightBuffer : register(b4)
@@ -76,6 +98,7 @@ float ambientVisibility(float2 pixel, float3 position, float3 normal)
     return max(0.25f, 1.0f - sum * (2.4f / 16.0f));
 }
 
+Texture2D<float> gNearShadowMap : register(t12);
 Texture2D<float> gShadowMap : register(t4);
 SamplerComparisonState gShadowSampler : register(s1);
 
@@ -104,10 +127,92 @@ float shadowVisibility(Texture2D<float> map, float3 clip, float bias, float2 slo
     return result;
 }
 
-// ワールド空間で拡散反射を計算する
-float3 calculateLighting(float3 position, float3 normal, float ao)
+// 両方の正射影は奥行きが幅の2倍で解像度も同一。受光面の傾きを共有できる
+float directionalShadow(float3 position, float3 normal)
 {
-    float3 result = float3(0.1f, 0.1f, 0.1f) * ao; // 環境光
+    uint width, height;
+    gShadowMap.GetDimensions(width, height);
+    float3 n = mul(normal, (float3x3)gLightViewProjection);
+    float2 slope = float2(-n.x, n.y) * sign(n.z) / max(abs(n.z), 0.00001f);
+    slope = clamp(slope * 0.125f / float2(width, height), -0.0008f, 0.0008f);
+
+    float3 local = mul(float4(position, 1), gNearLightViewProjection).xyz;
+    float edge = max(max(abs(local.x), abs(local.y)), abs(local.z * 2 - 1));
+    float blend = gNearLightNumber == gShadowLightNumber ? smoothstep(0.72f, 0.9f, edge) : 1;
+    float closeShadow = 1;
+    if(blend < 1)
+    {
+        closeShadow = shadowVisibility(gNearShadowMap, local, 0.00003f, slope);
+    }
+    float wideShadow = 1;
+    if(blend > 0)
+    {
+        float3 clip = mul(float4(position, 1), gLightViewProjection).xyz;
+        wideShadow = shadowVisibility(gShadowMap, clip, 0.00003f, slope);
+    }
+    return lerp(closeShadow, wideShadow, blend);
+}
+
+struct Material
+{
+    float3 diffuse;
+    float3 f0;
+    float roughness;
+};
+
+// Cook-Torrance。GGX の法線分布と高さ相関を考慮した Smith の可視性項
+float3 directLight(Material m, float3 n, float3 v, float3 l)
+{
+    float nl = saturate(dot(n, l));
+    if(nl <= 0) return 0;
+    float nv = max(saturate(dot(n, v)), 0.0001f);
+    float3 h = (v + l) / max(length(v + l), 0.00001f);
+    float nh = saturate(dot(n, h));
+    float a = m.roughness * m.roughness;
+    float a2 = a * a;
+    float d = (1 - nh * nh) + nh * nh * a2;
+    float distribution = a2 / (3.14159265f * d * d);
+    float visibility = 0.5f / (nl * sqrt(nv * nv * (1 - a2) + a2)
+        + nv * sqrt(nl * nl * (1 - a2) + a2));
+    float3 f = m.f0 + (1 - m.f0) * pow(1 - saturate(dot(h, v)), 5);
+    return nl * ((1 - f) * m.diffuse / 3.14159265f + f * distribution * visibility);
+}
+
+struct SurfaceOutput
+{
+    float4 color : SV_Target0;
+    float4 normalRoughness : SV_Target1;
+    float4 specularWeight : SV_Target2;
+};
+
+float3 environmentReflection(float3 direction, float roughness)
+{
+    uint width, height;
+    gReflection.GetDimensions(width, height);
+    if(width == 0) return 0.1f;
+    return gReflection.SampleLevel(gSampler, direction, roughness * 4).rgb;
+}
+
+float3 environmentLight(Material m, float3 n, float3 v, out float3 specular)
+{
+    float nv = saturate(dot(n, v));
+    float3 irradiance = gIrradiance.SampleLevel(gSampler, n, 0).rgb;
+    float3 reflection = environmentReflection(reflect(-v, n), m.roughness);
+    uint width, height;
+    gIrradiance.GetDimensions(width, height);
+    if(width == 0) irradiance = 0.1f;
+
+    // 分割和近似の BRDF 積分を Lazarov の近似式で評価する
+    float4 r = m.roughness * float4(-1, -0.0275f, -0.572f, 0.022f) + float4(1, 0.0425f, 1.04f, -0.04f);
+    float a = min(r.x * r.x, exp2(-9.28f * nv)) * r.x + r.y;
+    float2 ab = float2(-1.04f, 1.04f) * a + r.zw;
+    specular = saturate(m.f0 * ab.x + ab.y);
+    return irradiance * m.diffuse * (1 - specular) + reflection * specular;
+}
+
+float3 calculateLighting(Material m, float3 position, float3 normal, float3 v, float ao, out float3 specular)
+{
+    float3 result = environmentLight(m, normal, v, specular) * ao;
     for(uint i = 0; i < gLightCount; ++i)
     {
         LightData source = gLights[i];
@@ -129,42 +234,45 @@ float3 calculateLighting(float3 position, float3 normal, float ao)
         float diffuse = saturate(dot(normal, toLight));
         if(i + 1 == gShadowLightNumber && diffuse > 0.0f)
         {
-            float3 clip = mul(float4(position, 1.0f), gLightViewProjection).xyz;
-            // 平行光の比較位置を受光面に沿わせ、斜面に現れる縞を抑える
-            uint width, height;
-            gShadowMap.GetDimensions(width, height);
-            float3 n = mul(normal, (float3x3)gLightViewProjection);
-            float2 slope = float2(-n.x, n.y) * sign(n.z) / max(abs(n.z), 0.00001f);
-            // 正射影の奥行き範囲は幅の2倍。法線と座標のスケール差を補正する
-            slope = clamp(slope * 0.125f / float2(width, height), -0.0008f, 0.0008f);
-            attenuation *= shadowVisibility(gShadowMap, clip, 0.00003f, slope);
+            attenuation *= directionalShadow(position, normal);
         }
-        result += source.color * (source.intensity * attenuation * diffuse);
+        // 補助光は拡散成分だけを加え、金属面や光沢床に光源像を作らない
+        float3 response = (gDiffuseOnlyMask & (1u << i)) != 0
+            ? m.diffuse * (1 - m.f0) * (diffuse / 3.14159265f)
+            : directLight(m, normal, v, toLight);
+        result += source.color * (source.intensity * attenuation) * response;
     }
-    // 光源指定のない従来のシーンは固定の平行光と最低輝度を維持する
+    // 光源指定のない従来のシーンは固定の平行光を使う
     if(gUseDefaultLight != 0)
     {
         float3 toLight = normalize(float3(0.5f, 1.0f, -0.5f));
-        result = max(dot(normal, toLight), 0.3f * ao).xxx;
+        result += directLight(m, normal, v, toLight);
     }
 
     return result;
 }
 
 
-// 視線に追従する懐中電灯で照らした後、カメラからの距離に応じて霧を合成する
-float3 shadeSurface(float3 albedo, float3 position, float3 normal, float2 pixel)
+// 懐中電灯で照らした後、カメラからの距離に応じて霧を合成する
+SurfaceOutput shadeSurface(float3 albedo, float3 position, float3 normal, float2 pixel)
 {
     float ao = 1.0f;
     if(gUseAO != 0) ao = ambientVisibility(pixel, position, normal);
-    float3 lighting = calculateLighting(position, normal, ao);
+    albedo *= baseColor.rgb;
+    Material m;
+    m.diffuse = albedo * (1 - surface.y);
+    m.f0 = lerp(0.04f, albedo, surface.y);
+    m.roughness = max(surface.x, 0.06f);
+    float3 v = normalize(gEye - position);
+    float3 specular;
+    float3 lighting = calculateLighting(m, position, normal, v, ao, specular);
     float3 offset = position - gEye;
     float distanceToEye = length(offset);
 
     float3 mist = 0.0f;
     if(gFlashlightRange > 0.0f)
     {
-        float3 ray = position - (gFlashShadow != 0 ? gFlashOrigin : gEye);
+        float3 ray = position - (gFlashShadow != 0 ? gFlashOrigin : gLampOrigin);
         float distanceToLamp = max(length(ray), 1.0e-5f);
         ray /= distanceToLamp;
         float4 clip = mul(float4(position, 1.0f), gFlashProjection);
@@ -178,7 +286,7 @@ float3 shadeSurface(float3 albedo, float3 position, float3 normal, float2 pixel)
         {
             visibility = shadowVisibility(gFlashMap, clip.xyz / clip.w, 0.000002f, float2(0, 0));
         }
-        lighting += beam * diffuse * fade * fade * visibility;
+        lighting += beam * directLight(m, normal, v, -ray) * fade * fade * visibility;
 
         // 光が霧に当たって生じる淡い明るさを、光路長と残りの照射距離から近似する
         mist = beam * 0.08f * saturate(distanceToEye * gFogDensity) * fade;
@@ -187,5 +295,9 @@ float3 shadeSurface(float3 albedo, float3 position, float3 normal, float2 pixel)
     // 指数二乗フォグ。近くの質感を残し、遠景は背景と同じ色に収束させる
     float opticalDepth = max(distanceToEye - gFogStart, 0.0f) * gFogDensity;
     float transmission = exp(-opticalDepth * opticalDepth);
-    return lerp(gFogColor, albedo * lighting + mist, transmission);
+    SurfaceOutput output;
+    output.color = float4(lerp(gFogColor, lighting + mist, transmission), 1);
+    output.normalRoughness = float4(mul(normal, (float3x3)gView), m.roughness);
+    output.specularWeight = float4(specular * (ao * transmission), 1);
+    return output;
 }

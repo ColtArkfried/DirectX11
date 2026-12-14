@@ -160,10 +160,13 @@ void Model::drawMeshes(const RenderContext& rc, bool depthOnly)
     {
         return scale != 0.0f ? 1.0f / (scale * scale) : 0.0f;
     };
+    cbData.baseColor = mBaseColor;
+    cbData.surface = mSurface;
     cbData.normalScale = {normalScale(mScale.x), normalScale(mScale.y), normalScale(mScale.z), 0.0f};
 
     context->UpdateSubresource(mConstantBuffer.Get(), 0, nullptr, &cbData, 0, 0);
     context->VSSetConstantBuffers(0, 1, mConstantBuffer.GetAddressOf());
+    if(!depthOnly) context->PSSetConstantBuffers(0, 1, mConstantBuffer.GetAddressOf());
     if(mBoneBuffer) context->VSSetConstantBuffers(1, 1, mBoneBuffer.GetAddressOf());
 
     const UINT offset = 0;

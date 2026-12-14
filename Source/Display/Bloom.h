@@ -1,5 +1,10 @@
 ﻿#pragma once
 
+namespace Ark::Display
+{
+    class ScreenReflections;
+}
+
 #include "RenderTarget.h"
 
 namespace Ark::Display
@@ -9,7 +14,7 @@ namespace Ark::Display
     {
     public:
         bool setup(IDXGISwapChain* swapChain, RenderTarget& scene);
-        void composite(bool enabled) const;
+        void composite(bool enabled, const ScreenReflections* reflections) const;
 
     private:
         struct Surface

@@ -37,6 +37,8 @@ namespace Ark
             virtual void draw(const RenderContext& rc) = 0;
             virtual void cleanup(void) override; // リソースの参照を手放す
 
+            const MeshListPtr& getMeshes() const { return mMeshes; }
+
             // ObjectManager::createModel から呼ばれる(外部から呼ぶ必要はない)
             void attach(MeshListPtr meshes, ShaderPtr shader) { mMeshes = std::move(meshes); mShader = std::move(shader); }
 
@@ -50,6 +52,15 @@ namespace Ark
 
             const XMMATRIX& getWorldMatrix() const { return mWorldMatrix; }
 
+            void setMaterial(XMFLOAT4 color, float roughness, float metallic)
+            {
+                mBaseColor = color;
+                mSurface = {roughness, metallic, 0, 0};
+            }
+
+            void setCameraIgnore(bool ignored) { mCameraIgnore = ignored; }
+            bool isCameraIgnored() const { return mCameraIgnore; }
+
             void setEffects(const EffectSettings& settings) { mEffects = settings; }
             const EffectSettings& getEffects() const { return mEffects; }
 
@@ -62,6 +73,9 @@ namespace Ark
             // シェーダーと定数バッファをセットし、全メッシュを描画する
             void drawMeshes(const RenderContext& rc, bool depthOnly = false);
 
+            XMFLOAT4 mBaseColor = {1, 1, 1, 0}; // RGBとプリミティブの単色表示フラグ
+            XMFLOAT4 mSurface = {0.65f, 0, 0, 0}; // 粗さと金属度
+            bool mCameraIgnore = false; // カメラの遮蔽判定から除外する
             EffectSettings mEffects;
             bool mHasRotation = false; // 無回転時は座標変換を省略
             XMMATRIX mRotationMatrix = XMMatrixIdentity(); // ローカルからワールドへの回転

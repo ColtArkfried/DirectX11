@@ -1,7 +1,45 @@
 ﻿#include "../Common.h"
 #include "../Utility.h"
 #include "Input.h"
+#include <windowsx.h>
 using namespace Device;
+
+namespace
+{
+    bool pendingClick = false;
+    bool leftClick = false;
+    XMFLOAT2 clickPosition = {};
+    HWND lookWindow = nullptr;
+    POINT lookCenter = {}; // 視点操作中の基準位置（スクリーン座標）
+    POINT savedCursor = {}; // 右ボタンを押した位置
+
+    void endLook(bool restorePosition)
+    {
+        if(!lookWindow) return;
+        lookWindow = nullptr;
+        ClipCursor(nullptr);
+        if(restorePosition) SetCursorPos(savedCursor.x, savedCursor.y);
+        ShowCursor(TRUE);
+    }
+
+    void beginLook(HWND window)
+    {
+        if(lookWindow || GetForegroundWindow() != window || GetCapture() != window) return;
+
+        RECT client = {};
+        POINT origin = {};
+        if(!GetClientRect(window, &client) || IsRectEmpty(&client) ||
+           !ClientToScreen(window, &origin) || !GetCursorPos(&savedCursor)) return;
+        OffsetRect(&client, origin.x, origin.y);
+        if(!ClipCursor(&client)) return;
+
+        lookWindow = window;
+        ShowCursor(FALSE);
+        lookCenter = {(client.left + client.right) / 2, (client.top + client.bottom) / 2};
+        // ウィンドウが画面からはみ出している場合は実際の移動先を基準にする
+        if(!SetCursorPos(lookCenter.x, lookCenter.y) || !GetCursorPos(&lookCenter)) endLook(false);
+    }
+}
 
 // -------------------------------------------------------------------
 // スタティックメンバー
@@ -51,33 +89,67 @@ bool Input::handleMessage(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
             return true;
         }
 
-        // マウスボタンメッセージ
+        // ダブルクリックの2回目も押下として扱う
         case WM_LBUTTONDOWN:
-        SetCapture(hWnd);
-        Input::mPendingMouseButtons[static_cast<size_t>(MouseButton::eLeft)] = true;
-        return true;
-        case WM_LBUTTONUP:
-        ReleaseCapture();
-        Input::mPendingMouseButtons[static_cast<size_t>(MouseButton::eLeft)] = false;
-        return true;
-
+        case WM_LBUTTONDBLCLK:
         case WM_RBUTTONDOWN:
-        SetCapture(hWnd);
-        Input::mPendingMouseButtons[static_cast<size_t>(MouseButton::eRight)] = true;
-        return true;
-        case WM_RBUTTONUP:
-        ReleaseCapture();
-        Input::mPendingMouseButtons[static_cast<size_t>(MouseButton::eRight)] = false;
-        return true;
-
+        case WM_RBUTTONDBLCLK:
         case WM_MBUTTONDOWN:
-        SetCapture(hWnd);
-        Input::mPendingMouseButtons[static_cast<size_t>(MouseButton::eMiddle)] = true;
-        return true;
+        case WM_MBUTTONDBLCLK:
+        {
+            SetCapture(hWnd);
+            const bool right = msg == WM_RBUTTONDOWN || msg == WM_RBUTTONDBLCLK;
+            const bool left = msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK;
+            const auto button = right ? MouseButton::eRight : left ? MouseButton::eLeft : MouseButton::eMiddle;
+            mPendingMouseButtons[static_cast<size_t>(button)] = true;
+            if(left)
+            {
+                pendingClick = true;
+                clickPosition = {static_cast<float>(GET_X_LPARAM(lParam)), static_cast<float>(GET_Y_LPARAM(lParam))};
+            }
+            if(right) beginLook(hWnd);
+            return true;
+        }
+
+        case WM_LBUTTONUP:
+        case WM_RBUTTONUP:
         case WM_MBUTTONUP:
-        ReleaseCapture();
-        Input::mPendingMouseButtons[static_cast<size_t>(MouseButton::eMiddle)] = false;
-        return true;
+        {
+            const auto button = msg == WM_RBUTTONUP ? MouseButton::eRight :
+                msg == WM_LBUTTONUP ? MouseButton::eLeft : MouseButton::eMiddle;
+            mPendingMouseButtons[static_cast<size_t>(button)] = false;
+            if(button == MouseButton::eRight) endLook(true);
+
+            // 同時押し中は最後のボタンが離れるまでキャプチャを保つ
+            for(bool down : mPendingMouseButtons)
+            {
+                if(down) return true;
+            }
+            if(GetCapture() == hWnd) ReleaseCapture();
+            return true;
+        }
+
+        // 他のウィンドウに切り替えたときはカーソルを移動させずに解除する
+        case WM_KILLFOCUS:
+        case WM_MOVE:
+        case WM_SIZE:
+        case WM_CAPTURECHANGED:
+        case WM_CANCELMODE:
+        case WM_DESTROY:
+        if((msg == WM_MOVE || msg == WM_SIZE) && !lookWindow) break;
+        if(msg == WM_KILLFOCUS)
+        {
+            mPendingKeys.fill(false);
+            mTempWheelDelta = 0;
+        }
+        if(msg != WM_CAPTURECHANGED || mPendingMouseButtons[static_cast<size_t>(MouseButton::eLeft)])
+        {
+            pendingClick = false;
+        }
+        endLook(false);
+        mPendingMouseButtons.fill(false);
+        if(msg != WM_CAPTURECHANGED && GetCapture() == hWnd) ReleaseCapture();
+        break;
 
         // マウスホイール
         case WM_MOUSEWHEEL:
@@ -98,6 +170,22 @@ void Input::update(void)
     Input::mMouseDelta.y = Input::mMousePos.y - Input::mPreviousMousePos.y;
     Input::mPreviousMousePos = Input::mMousePos;
 
+    // 中央に戻したときの移動通知を視点操作に含めない
+    if(lookWindow)
+    {
+        POINT cursor = {};
+        mMouseDelta = {};
+        if(GetCapture() != lookWindow || GetForegroundWindow() != lookWindow || !GetCursorPos(&cursor))
+        {
+            handleMessage(lookWindow, WM_CANCELMODE, 0, 0);
+        }
+        else if(cursor.x != lookCenter.x || cursor.y != lookCenter.y)
+        {
+            mMouseDelta = {static_cast<float>(cursor.x - lookCenter.x), static_cast<float>(cursor.y - lookCenter.y)};
+            if(!SetCursorPos(lookCenter.x, lookCenter.y)) handleMessage(lookWindow, WM_CANCELMODE, 0, 0);
+        }
+    }
+
     // ホイール回転量の適用とクリア
     Input::mMouseWheelDelta = Input::mTempWheelDelta;
     Input::mTempWheelDelta = 0.0f;
@@ -105,6 +193,8 @@ void Input::update(void)
     // 前フレームを保存してからメッセージで受け取った状態を確定する
     Input::mPreviousKeys = Input::mCurrentKeys;
     Input::mPreviousMouseButtons = Input::mCurrentMouseButtons;
+    leftClick = pendingClick;
+    pendingClick = false;
     mCurrentKeys = mPendingKeys;
     mCurrentMouseButtons = mPendingMouseButtons;
 }
@@ -140,6 +230,7 @@ bool Input::isMouseDown(MouseButton button)
 bool Input::isMouseTrigger(MouseButton button)
 {
     size_t idx = static_cast<size_t>(button);
+    if(button == MouseButton::eLeft) return leftClick;
     return Input::mCurrentMouseButtons[idx] && !Input::mPreviousMouseButtons[idx];
 }
 
@@ -150,6 +241,11 @@ bool Input::isMouseRelease(MouseButton button)
 }
 
 // マウス座標取得
+XMFLOAT2 Input::getLeftClickPosition(void)
+{
+    return clickPosition;
+}
+
 XMFLOAT2 Input::getMousePosition(void)
 {
     return Input::mMousePos;

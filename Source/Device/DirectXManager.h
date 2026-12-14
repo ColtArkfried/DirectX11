@@ -26,6 +26,8 @@ namespace Ark
                 XMFLOAT4X4 world;
                 XMFLOAT4X4 view;
                 XMFLOAT4X4 projection;
+                XMFLOAT4   baseColor;   // リニア色と単色表示フラグ
+                XMFLOAT4   surface;     // 粗さと金属度
                 XMFLOAT4   normalScale; // 非等方スケール時の法線補正
             };
 
@@ -55,7 +57,7 @@ namespace Ark
             static bool createConstantBuffer(ID3D11Buffer** out);
 
             // 画像ファイルからテクスチャ(SRV)を作る
-            static bool createTexture(const WString& filePath, ID3D11ShaderResourceView** out, UINT maxSize = 0);
+            static bool createTexture(const WString& filePath, ID3D11ShaderResourceView** out, UINT maxSize = 0, bool srgb = true);
             static bool createCubeTexture(const WString& filePath, ID3D11ShaderResourceView** out);
 
             // 指定したHLSLをコンパイルして、シェーダーとインプットレイアウトを作る

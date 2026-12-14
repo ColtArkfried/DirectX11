@@ -133,6 +133,52 @@ bool Skybox::setTextureName(const WString& name)
     return true;
 }
 
+namespace
+{
+    // 各ミップの全6面をまとめて畳み込む
+    bool filterCube(ID3D11Device* device, ID3D11DeviceContext* context, UINT size, UINT levels,
+        ID3D11ShaderResourceView** view)
+    {
+        D3D11_TEXTURE2D_DESC desc = {};
+        desc.Width = desc.Height = size;
+        desc.ArraySize = 6;
+        desc.MipLevels = levels;
+        desc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+        desc.SampleDesc.Count = 1;
+        desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
+        desc.MiscFlags = D3D11_RESOURCE_MISC_TEXTURECUBE;
+        ComPtr<ID3D11Texture2D> cube;
+        if(FAILED(device->CreateTexture2D(&desc, nullptr, cube.GetAddressOf()))) return false;
+
+        D3D11_UNORDERED_ACCESS_VIEW_DESC target = {};
+        target.Format = desc.Format;
+        target.ViewDimension = D3D11_UAV_DIMENSION_TEXTURE2DARRAY;
+        target.Texture2DArray.ArraySize = 6;
+        for(UINT level = 0; level < levels; ++level)
+        {
+            target.Texture2DArray.MipSlice = level;
+            ComPtr<ID3D11UnorderedAccessView> output;
+            if(FAILED(device->CreateUnorderedAccessView(cube.Get(), &target, output.GetAddressOf()))) return false;
+            context->CSSetUnorderedAccessViews(0, 1, output.GetAddressOf(), nullptr);
+            UINT groups = ((size >> level) + 7) / 8;
+            context->Dispatch(groups, groups, 6);
+            ID3D11UnorderedAccessView* empty = nullptr;
+            context->CSSetUnorderedAccessViews(0, 1, &empty, nullptr);
+        }
+        D3D11_SHADER_RESOURCE_VIEW_DESC srv = {};
+        srv.Format = desc.Format;
+        srv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBE;
+        srv.TextureCube.MipLevels = levels;
+        return SUCCEEDED(device->CreateShaderResourceView(cube.Get(), &srv, view));
+    }
+}
+
+void Skybox::bindEnvironment(ID3D11DeviceContext* context) const
+{
+    ID3D11ShaderResourceView* views[] = {mDiffuse.Get(), mSpecular.Get()};
+    context->PSSetShaderResources(7, 2, views);
+}
+
 bool Skybox::loadTexture(const WString& name)
 {
     const std::filesystem::path assetRoot = std::filesystem::path(L"Data\\Assets\\Skybox");
@@ -146,6 +192,31 @@ bool Skybox::loadTexture(const WString& name)
         return false;
     }
 
+    auto device = DirectXManager::getDevice();
+    auto context = DirectXManager::getContext();
+    ComPtr<ID3D11ShaderResourceView> diffuse, specular;
+    if(device->GetFeatureLevel() >= D3D_FEATURE_LEVEL_11_0)
+    {
+        ComPtr<ID3DBlob> code;
+        ComPtr<ID3D11ComputeShader> shader;
+        if(FAILED(DirectXManager::compileShader(L"Shader/Environment.hlsl", "Prefilter", "cs_5_0", code.GetAddressOf())) ||
+           FAILED(device->CreateComputeShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, shader.GetAddressOf()))) return false;
+
+        auto sampler = DirectXManager::getSamplerState();
+        context->CSSetShader(shader.Get(), nullptr, 0);
+        context->CSSetShaderResources(0, 1, texture->pView.GetAddressOf());
+        context->CSSetSamplers(0, 1, sampler.GetAddressOf());
+        bool ok = filterCube(device.Get(), context.Get(), 8, 1, diffuse.GetAddressOf()) &&
+            filterCube(device.Get(), context.Get(), 256, 5, specular.GetAddressOf());
+        ID3D11ShaderResourceView* empty = nullptr;
+        ID3D11SamplerState* noSampler = nullptr;
+        context->CSSetShaderResources(0, 1, &empty);
+        context->CSSetSamplers(0, 1, &noSampler);
+        context->CSSetShader(nullptr, nullptr, 0);
+        if(!ok) return false;
+    }
+    mDiffuse = std::move(diffuse);
+    mSpecular = std::move(specular);
     mTexture = std::move(texture);
     return true;
 }
@@ -170,6 +241,8 @@ void Skybox::draw(const RenderContext& rc)
     XMStoreFloat4x4(&cbData.view, XMMatrixTranspose(XMLoadFloat4x4(&viewData)));
     XMStoreFloat4x4(&cbData.projection, XMMatrixTranspose(rc.projectionMatrix));
 
+    cbData.baseColor = {rc.skyColor.x, rc.skyColor.y, rc.skyColor.z, 1.0f};
+    context->PSSetConstantBuffers(0, 1, mConstantBuffer.GetAddressOf());
     context->UpdateSubresource(mConstantBuffer.Get(), 0, nullptr, &cbData, 0, 0);
     context->VSSetConstantBuffers(0, 1, mConstantBuffer.GetAddressOf());
 
@@ -216,6 +289,8 @@ void Skybox::cleanup(void)
     mVertexBuffer.Reset();
     mIndexBuffer.Reset();
     mConstantBuffer.Reset();
+    mDiffuse.Reset();
+    mSpecular.Reset();
     mTexture.reset();
     mShader.reset();
     mDepthState.Reset();

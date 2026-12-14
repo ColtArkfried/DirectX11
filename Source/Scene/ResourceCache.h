@@ -32,7 +32,7 @@ namespace Ark
 
             ResourceCache(void) = delete;
 
-            static TexturePtr acquireTexture(const WString& path, UINT maxSize = 0);
+            static TexturePtr acquireTexture(const WString& path, UINT maxSize = 0, bool srgb = true);
             static TexturePtr acquireCubeTexture(const WString& path);
 
             // T は SHADER_PATH と静的な VERTEX_INFO 配列を持つ型

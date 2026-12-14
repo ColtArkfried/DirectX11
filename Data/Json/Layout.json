@@ -2,82 +2,295 @@
     "objects": [
         {
             "type": "Camera",
-            "position": [ 0.0, 3.0, -6.0 ],
-            "lookAt": [ 0, 0.7, 0 ],
-            "walkSpeed": 4.0,
+            "position": [ 0, 4.2, -8 ],
+            "lookAt": [ 0, 1.35, 6 ],
+            "walkSpeed": 4,
             "fogColor": [ 0.61, 0.69, 0.78 ],
-            "fogStart": 14,
+            "fogStart": 22,
             "fogDensity": 0.045
         },
         {
+            "type": "Skybox",
+            "texture": "Cubemap_Sky_15-512x512.png"
+        },
+        {
             "type": "DirectionalLight",
-            "direction": [ 0.5, -1.0, 0.45 ],
+            "direction": [ 0.5, -1, 0.45 ],
             "intensity": 0.96
         },
         {
             "type": "DirectionalLight",
             "direction": [ -0.8, -0.1, 0.6 ],
-            "intensity": 0.42
+            "intensity": 0.42,
+            "diffuseOnly": true
         },
         {
             "type": "PrimitiveModel",
             "model": "floor",
+            "baseColor": [ 0.09, 0.11, 0.14 ],
+            "roughness": 0.18,
             "position": [ 0, 0, 0 ],
             "scale": [ 100, 0, 100 ]
         },
         {
             "type": "PrimitiveModel",
             "model": "cube",
-            "position": [ 1, 0.5, 10 ],
-            "scale": 1
+            "position": [ 0, 0.1, 2.3 ],
+            "scale": [ 3, 0.2, 0.6 ],
+            "baseColor": [ 0.54, 0.61, 0.69 ],
+            "roughness": 0.65
         },
         {
             "type": "PrimitiveModel",
             "model": "cube",
-            "position": [ 0, 0.5, 10 ],
-            "scale": 1
+            "position": [ 0, 0.2, 2.9 ],
+            "scale": [ 3, 0.4, 0.6 ],
+            "baseColor": [ 0.4, 0.47, 0.56 ],
+            "roughness": 0.65
         },
         {
             "type": "PrimitiveModel",
             "model": "cube",
-            "position": [ -1, 0.5, 10 ],
-            "scale": 1
+            "position": [ 0, 0.3, 3.5 ],
+            "scale": [ 3, 0.6, 0.6 ],
+            "baseColor": [ 0.54, 0.61, 0.69 ],
+            "roughness": 0.65
         },
         {
             "type": "PrimitiveModel",
             "model": "cube",
-            "position": [ 1, 1.5, 10 ],
-            "scale": 1
+            "position": [ 0, 0.4, 4.1 ],
+            "scale": [ 3, 0.8, 0.6 ],
+            "baseColor": [ 0.4, 0.47, 0.56 ],
+            "roughness": 0.65
         },
         {
             "type": "PrimitiveModel",
             "model": "cube",
-            "position": [ 0, 1.5, 10 ],
-            "scale": 1
+            "position": [ 0, 0.5, 4.7 ],
+            "scale": [ 3, 1, 0.6 ],
+            "baseColor": [ 0.54, 0.61, 0.69 ],
+            "roughness": 0.65
         },
         {
             "type": "PrimitiveModel",
             "model": "cube",
-            "position": [ -1, 1.5, 10 ],
-            "scale": 1
+            "position": [ 0, 0.6, 5.3 ],
+            "scale": [ 3, 1.2, 0.6 ],
+            "baseColor": [ 0.4, 0.47, 0.56 ],
+            "roughness": 0.65
         },
         {
             "type": "PrimitiveModel",
             "model": "cube",
-            "position": [ 1, 2.5, 10 ],
-            "scale": 1
+            "position": [ 0, 0.7, 5.9 ],
+            "scale": [ 3, 1.4, 0.6 ],
+            "baseColor": [ 0.54, 0.61, 0.69 ],
+            "roughness": 0.65
         },
         {
             "type": "PrimitiveModel",
             "model": "cube",
-            "position": [ 0, 2.5, 10 ],
-            "scale": 1
+            "position": [ 0, 0.8, 6.5 ],
+            "scale": [ 3, 1.6, 0.6 ],
+            "baseColor": [ 0.4, 0.47, 0.56 ],
+            "roughness": 0.65
         },
         {
             "type": "PrimitiveModel",
             "model": "cube",
-            "position": [ -1, 2.5, 10 ],
-            "scale": 1
+            "position": [ 0, 0.8, 8.3 ],
+            "scale": [ 3, 1.6, 3 ],
+            "baseColor": [ 0.94, 0.43, 0.14 ],
+            "roughness": 0.65
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ -5.5, 0.2, 2 ],
+            "scale": [ 4, 0.4, 0.5 ],
+            "baseColor": [ 0.12, 0.42, 0.53 ],
+            "roughness": 0.65
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ -5.5, 0.4, 4.6 ],
+            "scale": [ 4, 0.8, 0.5 ],
+            "baseColor": [ 0.54, 0.61, 0.69 ],
+            "roughness": 0.65
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ -5.5, 0.7, 7.2 ],
+            "scale": [ 4, 1.4, 0.5 ],
+            "baseColor": [ 0.12, 0.42, 0.53 ],
+            "roughness": 0.65
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ -5.5, 1.1, 9.8 ],
+            "scale": [ 4, 2.2, 0.5 ],
+            "baseColor": [ 0.54, 0.61, 0.69 ],
+            "roughness": 0.65
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ -5.5, 1.8, 12.4 ],
+            "scale": [ 4, 3.6, 0.5 ],
+            "baseColor": [ 0.12, 0.42, 0.53 ],
+            "roughness": 0.65
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 3.5, 1.5, 3 ],
+            "scale": [ 0.7, 3, 1 ],
+            "cameraIgnore": true,
+            "baseColor": [ 0.12, 0.42, 0.53 ],
+            "roughness": 0.65
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 3.625, 3.15, 3 ],
+            "scale": [ 0.95, 0.3, 1 ],
+            "baseColor": [ 0.54, 0.61, 0.69 ],
+            "roughness": 0.65
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 3.75, 3.45, 3 ],
+            "scale": [ 1.2, 0.3, 1 ],
+            "baseColor": [ 0.54, 0.61, 0.69 ],
+            "roughness": 0.65
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 3.875, 3.75, 3 ],
+            "scale": [ 1.45, 0.3, 1 ],
+            "baseColor": [ 0.94, 0.43, 0.14 ],
+            "roughness": 0.65
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 7.5, 1.5, 3 ],
+            "scale": [ 0.7, 3, 1 ],
+            "cameraIgnore": true,
+            "baseColor": [ 0.12, 0.42, 0.53 ],
+            "roughness": 0.65
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 7.375, 3.15, 3 ],
+            "scale": [ 0.95, 0.3, 1 ],
+            "baseColor": [ 0.54, 0.61, 0.69 ],
+            "roughness": 0.65
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 7.25, 3.45, 3 ],
+            "scale": [ 1.2, 0.3, 1 ],
+            "baseColor": [ 0.54, 0.61, 0.69 ],
+            "roughness": 0.65
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 7.125, 3.75, 3 ],
+            "scale": [ 1.45, 0.3, 1 ],
+            "baseColor": [ 0.94, 0.43, 0.14 ],
+            "roughness": 0.65
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 5.5, 4.1, 3 ],
+            "scale": [ 4.7, 0.4, 1 ],
+            "baseColor": [ 0.12, 0.42, 0.53 ],
+            "roughness": 0.65
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 4, 1.05, 9 ],
+            "scale": [ 0.7, 2.1, 1 ],
+            "cameraIgnore": true,
+            "baseColor": [ 0.12, 0.42, 0.53 ],
+            "roughness": 0.65
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 4.125, 2.25, 9 ],
+            "scale": [ 0.95, 0.3, 1 ],
+            "baseColor": [ 0.54, 0.61, 0.69 ],
+            "roughness": 0.65
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 4.25, 2.55, 9 ],
+            "scale": [ 1.2, 0.3, 1 ],
+            "baseColor": [ 0.54, 0.61, 0.69 ],
+            "roughness": 0.65
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 4.375, 2.85, 9 ],
+            "scale": [ 1.45, 0.3, 1 ],
+            "baseColor": [ 0.94, 0.43, 0.14 ],
+            "roughness": 0.65
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 7, 1.05, 9 ],
+            "scale": [ 0.7, 2.1, 1 ],
+            "cameraIgnore": true,
+            "baseColor": [ 0.12, 0.42, 0.53 ],
+            "roughness": 0.65
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 6.875, 2.25, 9 ],
+            "scale": [ 0.95, 0.3, 1 ],
+            "baseColor": [ 0.54, 0.61, 0.69 ],
+            "roughness": 0.65
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 6.75, 2.55, 9 ],
+            "scale": [ 1.2, 0.3, 1 ],
+            "baseColor": [ 0.54, 0.61, 0.69 ],
+            "roughness": 0.65
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 6.625, 2.85, 9 ],
+            "scale": [ 1.45, 0.3, 1 ],
+            "baseColor": [ 0.94, 0.43, 0.14 ],
+            "roughness": 0.65
+        },
+        {
+            "type": "PrimitiveModel",
+            "model": "cube",
+            "position": [ 5.5, 3.2, 9 ],
+            "scale": [ 3.7, 0.4, 1 ],
+            "baseColor": [ 0.12, 0.42, 0.53 ],
+            "roughness": 0.65
         }
     ]
 }

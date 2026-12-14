@@ -15,6 +15,21 @@ namespace Ark
         struct CameraSettings
         {
             XMFLOAT3 fogColor = {0.2f, 0.2f, 0.2f};
+            XMFLOAT3 skyTint = {1, 1, 1};
+            float skyBrightness = 1.0f;
+
+            XMFLOAT3 skyColor() const
+            {
+                return {skyTint.x * skyBrightness, skyTint.y * skyBrightness, skyTint.z * skyBrightness};
+            }
+
+            XMFLOAT3 backgroundColor() const
+            {
+                const auto tint = skyColor();
+                const auto base = fogDensity > 0 ? fogColor : XMFLOAT3(0.2f, 0.2f, 0.2f);
+                return {base.x * tint.x, base.y * tint.y, base.z * tint.z};
+            }
+
             float fogStart = 0.0f;
             float fogDensity = 0.0f;
             float flashlightRange = 0.0f;
@@ -35,9 +50,29 @@ namespace Ark
             virtual void update(void) override;
             virtual void cleanup(void) override;
 
+            float getFarZ() const { return mFarZ; }
+            void setFarZ(float distance)
+            {
+                if(distance <= mNearZ || distance == mFarZ) return;
+                mFarZ = distance;
+                updateProjectionMatrix();
+            }
+
             void setSettings(const CameraSettings& settings) { mSettings = settings; }
             const CameraSettings& getSettings(void) const { return mSettings; }
             bool isFlashlightOn(void) const { return mFlashlightOn && mSettings.flashlightRange > 0.0f; }
+            void setFlashlightPose(const XMFLOAT3& origin, const XMFLOAT3& direction)
+            {
+                mLampOrigin = origin;
+                mLampDirection = direction;
+            }
+            bool getFlashlightPose(XMFLOAT3& origin, XMFLOAT3& direction) const
+            {
+                if(!mTargetObject) return false;
+                origin = mLampOrigin;
+                direction = mLampDirection;
+                return true;
+            }
             XMFLOAT3 getForward(void) const;
 
             // 速度
@@ -79,6 +114,8 @@ namespace Ark
             void updateTrackingCamera(void);
 
             CameraSettings mSettings;
+            XMFLOAT3 mLampOrigin = {}; // 追従中のライト位置
+            XMFLOAT3 mLampDirection = {0, 0, 1}; // 追従中の照射方向
             bool mFlashlightOn = true;
             std::chrono::steady_clock::time_point mLastMoveTime;
 

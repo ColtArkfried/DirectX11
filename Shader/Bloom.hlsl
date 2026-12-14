@@ -60,14 +60,22 @@ float4 Vertical(Vertex v) : SV_TARGET
     return blur(v.uv, float2(0, 1));
 }
 
+// ブルームの有無にかかわらず、HDR 合成後に明部を圧縮して sRGB に変換する
+float4 displayColor(float3 color)
+{
+    float3 x = clamp(color, 0, 65504);
+    x = saturate(x * (2.51f * x + 0.03f) / (x * (2.43f * x + 0.59f) + 0.14f));
+    return float4(lerp(12.92f * x, 1.055f * pow(x, 1.0f / 2.4f) - 0.055f, step(0.0031308f, x)), 1);
+}
+
 float4 Combine(Vertex v) : SV_TARGET
 {
     float3 scene = source.Load(int3(v.position.xy, 0)).rgb;
     float3 halo = glow.Sample(linearClamp, v.uv).rgb;
-    return float4(scene + halo * 0.55f, 1);
+    return displayColor(scene + halo * 0.55f);
 }
 
 float4 CopyScene(Vertex v) : SV_TARGET
 {
-    return source.Load(int3(v.position.xy, 0));
+    return displayColor(source.Load(int3(v.position.xy, 0)).rgb);
 }

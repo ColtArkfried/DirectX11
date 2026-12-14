@@ -27,6 +27,8 @@ namespace Ark
             const XMFLOAT3& getDirection(void) const { return mDirection; }
             const XMFLOAT3& getColor(void) const { return mColor; }
             float getIntensity(void) const { return mIntensity; }
+            bool isDiffuseOnly() const { return mDiffuseOnly; }
+            void setDiffuseOnly(bool enabled) { mDiffuseOnly = enabled; }
             float getRange(void) const { return mRange; }
 
             // 不正な値の場合は元の設定を保つ
@@ -41,6 +43,7 @@ namespace Ark
             XMFLOAT3 mDirection; // 光が進む方向(正規化済み)
             XMFLOAT3 mColor = {1.0f, 1.0f, 1.0f};
             float mIntensity = 1.0f;
+            bool mDiffuseOnly = false; // 補助光の鏡面反射を抑える
             float mRange = 10.0f; // 点光源の光が届く距離
         };
     }

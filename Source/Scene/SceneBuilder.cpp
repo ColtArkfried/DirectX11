@@ -49,6 +49,12 @@ namespace
         for(auto it = o.begin(); it != o.end(); ++it)
         {
             const auto& key = it.key();
+            if(key == "diffuseOnly")
+            {
+                if(!it->is_boolean()) throw std::runtime_error("diffuseOnly は真偽値で指定してください");
+                light.setDiffuseOnly(it->get<bool>());
+                continue;
+            }
             if(key == "type" || key == "color" || key == "intensity") continue;
             if(type == LightType::ePoint && (key == "position" || key == "range")) continue;
             if(type == LightType::eDirectional && key == "direction") continue;
@@ -107,6 +113,28 @@ namespace
                     *setting = it->get<float>();
                     continue;
                 }
+            }
+            if(o.contains("model") && k == "cameraIgnore")
+            {
+                if(!it->is_boolean()) throw std::runtime_error("cameraIgnore は真偽値で指定してください");
+                d.cameraIgnore = it->get<bool>();
+                continue;
+            }
+            if(o.contains("model") && k == "baseColor")
+            {
+                auto color = *readVec3(o, "baseColor");
+                for(float value : {color.x, color.y, color.z})
+                {
+                    if(!(value >= 0 && value <= 1)) throw std::runtime_error("baseColor は0～1のRGBで指定してください");
+                }
+                d.baseColor = {color.x, color.y, color.z, 1};
+                continue;
+            }
+            if(o.contains("model") && (k == "roughness" || k == "metallic"))
+            {
+                if(!it->is_number() || *it < 0 || *it > 1) throw std::runtime_error(k + " は0～1で指定してください");
+                (k == "roughness" ? d.roughness : d.metallic) = it->get<float>();
+                continue;
             }
             if(k == "effects" && o.contains("model"))
             {

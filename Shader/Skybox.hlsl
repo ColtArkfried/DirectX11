@@ -1,19 +1,9 @@
-// ===================================================================
-// ノーマルマップ付きモデル用シェーダー (NormalMapModel)
-//   t0 : ディフューズ (TEX_DIFFUSE)
-//   t2 : 法線マップ   (TEX_NORMAL)
-//   法線マップの無いマテリアルでは t2 が空になる。その場合は頂点の法線をそのまま使う。
-// ===================================================================
-
-// ===================================================================
-// 定数バッファ (C++側の DirectXManager::CONSTANT_BUFFER と同じ並び)
-// ===================================================================
 cbuffer ConstantBuffer : register(b0)
 {
     matrix world;
     matrix view;
     matrix projection;
-    float4 light;   // このシェーダーでは使わない
+    float4 skyColor;
 };
 
 // テクスチャとサンプラー
@@ -59,5 +49,5 @@ PS_INPUT VS_Main(VS_INPUT input)
 float4 PS_Main(PS_INPUT input) : SV_TARGET
 {
     float3 dir = normalize(input.dir);
-    return gCubeMap.Sample(gSampler, dir);
+    return gCubeMap.Sample(gSampler, dir) * skyColor;
 }

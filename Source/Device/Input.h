@@ -58,6 +58,7 @@ namespace Ark
             // --- マウス座標 ---
             // 現在のマウス座標（スクリーン座標／クライアント座標）
             static XMFLOAT2 getMousePosition(void);
+            static XMFLOAT2 getLeftClickPosition(void);
 
             // 前フレームからのマウス移動量（FPSカメラなどの視点移動用）
             static XMFLOAT2 getMouseDelta(void);

@@ -2,23 +2,58 @@
 
 #include "SkinnedModel.h"
 #include "Camera.h"
+#include "StreetCollision.h"
 #include <chrono>
 
 namespace Ark::Scene
 {
-    // Layoutの床と立方体を使った三人称操作
+    struct CameraAvoidanceSettings
+    {
+        float coverageThreshold = 0.7f;
+        float blockedDuration = 0.15f;
+        float directionHold = 0.4f;
+        float ignoredObjectWidth = 0.8f;
+        float playerHalfWidth = 0.36f;
+        float cameraRadius = 0.14f;
+        float retractRate = 14.0f;
+        float extendRate = 2.5f;
+        float turnRate = XMConvertToRadians(120.0f);
+        float minimumDistance = 0.2f;
+    };
+
+    // プリミティブと街路に対応した三人称操作
     class CharacterController
     {
     public:
-        bool setup();
+        bool setup(bool city);
         void update();
 
     private:
         SkinnedModel* mPlayer = nullptr;
         Camera* mCamera = nullptr;
+        StreetCollision mStreets;
+        bool mCity = false;
+        XMFLOAT3 mSpawn = {0, 0, -2}; // 落下時の復帰地点
         float mYaw = 0.0f;          // カメラの水平角
         float mPitch = 0.18f;       // カメラの俯角
-        float mDistance = 4.4f;     // 注視点からの距離
+        float mDistance = 3.3f;     // 注視点からの距離
+        float mMoveYaw = 0.0f;      // 移動入力を開始したときの水平角
+        int mInputX = 0;            // 前回の左右入力
+        int mInputZ = 0;            // 前回の前後入力
+        float mFocusY = 0.0f;       // 段差を平滑化した注視点の高さ
+        float mFocusSpeed = 0.0f;   // 注視点の上下速度
+        float mExtendDelay = 0.0f;  // 障害物を抜けてから距離を戻すまでの時間
+        float mEyeDistance = 0.0f;  // 回避中の実際のカメラ距離
+        bool mEyePlaced = false;    // 追従開始時の配置が済んだか
+        bool mRecoveringView = false; // 遮蔽物の縁を回り込んでいる間は経路を再判定する
+        float mBlockedTime = 0.0f;   // 遮蔽や過度な接近が続いた時間
+        float mRearTurnTime = 0.0f;  // 背後への旋回開始からの時間
+        float mRearTurnStart = 0.0f; // 旋回開始時の水平角
+        float mRearTurnArc = 0.0f;   // 背面までの最短回転角
+        float mTurnHold = 0.0f;      // 選択した回転方向を維持する時間
+        int mTurnSign = 0;           // 維持中の回転方向
+        bool mReturningEye = false; // 行き止まりから安全な視点へ復帰中
+        float mEyeStuckTime = 0.0f; // 接触で視点の追従が止まった時間
         float mFacing = 0.0f;       // 移動方向
         float mVelocity = 0.0f;     // 鉛直速度
         float mAirTime = 0.0f;      // 離地からの経過時間

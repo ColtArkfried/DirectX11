@@ -1,4 +1,5 @@
 ﻿#include "Bloom.h"
+#include "ScreenReflections.h"
 #include "../Device/DirectXManager.h"
 
 using namespace Ark::Display;
@@ -56,12 +57,14 @@ bool Bloom::setup(IDXGISwapChain* swapChain, RenderTarget& scene)
     return true;
 }
 
-void Bloom::composite(bool enabled) const
+void Bloom::composite(bool enabled, const ScreenReflections* reflections) const
 {
     auto context = DirectXManager::getContext();
     context->IASetInputLayout(nullptr);
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     context->VSSetShader(mVertex.Get(), nullptr, 0);
+    context->RSSetViewports(1, &mFull);
+    auto* scene = reflections ? reflections->composite(context.Get(), mScene.Get()) : mScene.Get();
     context->PSSetSamplers(0, 1, mSampler.GetAddressOf());
 
     // 次のパスで入力を描画先として再利用できるよう、読み書きのバインドを解除する
@@ -81,11 +84,11 @@ void Bloom::composite(bool enabled) const
     if(enabled)
     {
         context->RSSetViewports(1, &mSmall);
-        draw(mBlur[0].target.Get(), mExtract.Get(), mScene.Get());
+        draw(mBlur[0].target.Get(), mExtract.Get(), scene);
         draw(mBlur[1].target.Get(), mHorizontal.Get(), mBlur[0].view.Get());
         draw(mBlur[0].target.Get(), mVertical.Get(), mBlur[1].view.Get());
     }
     context->RSSetViewports(1, &mFull);
-    if(enabled) draw(mBackBuffer.Get(), mCombine.Get(), mScene.Get(), mBlur[0].view.Get());
-    else draw(mBackBuffer.Get(), mCopy.Get(), mScene.Get());
+    if(enabled) draw(mBackBuffer.Get(), mCombine.Get(), scene, mBlur[0].view.Get());
+    else draw(mBackBuffer.Get(), mCopy.Get(), scene);
 }

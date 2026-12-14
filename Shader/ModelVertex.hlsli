@@ -1,15 +1,3 @@
-// ===================================================================
-// 定数バッファ (C++から送られてくるWVP行列)
-// ===================================================================
-cbuffer ConstantBuffer : register(b0)
-{
-    matrix world;
-    matrix view;
-    matrix projection;
-    float4 normalScale;
-};
-
-
 // 頂点シェーダー入力構造体
 struct VS_INPUT
 {

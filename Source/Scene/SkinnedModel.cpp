@@ -123,7 +123,7 @@ bool SkinnedModel::loadCharacter()
         material->name = WString(name.begin(), name.end());
         const WString path = L"Data/Assets/character/texture/Armature_" + material->name.substr(2);
         material->pTextures[TEX_DIFFUSE] = ResourceCache::acquireTexture(path + L"_AlbedoTransparency.tif");
-        material->pTextures[TEX_NORMAL] = ResourceCache::acquireTexture(path + L"_Normal.tif");
+        material->pTextures[TEX_NORMAL] = ResourceCache::acquireTexture(path + L"_Normal.tif", 0, false);
         if(!material->pTextures[TEX_DIFFUSE] || !material->pTextures[TEX_NORMAL]) return false;
 
         auto& mesh = meshes->emplace_back();
@@ -153,6 +153,8 @@ bool SkinnedModel::loadCharacter()
     mShader = ResourceCache::acquireShader<SkinnedModel>();
     if(!mShader || !DirectXManager::createBuffer(nullptr, MAX_BONES * sizeof(XMMATRIX),
         D3D11_BIND_CONSTANT_BUFFER, mBoneBuffer.GetAddressOf())) return false;
+    // 粗さ・金属度マップのないマネキンは半光沢の樹脂として扱う
+    setMaterial({1, 1, 1, 0}, 0.36f, 0.0f);
     setScale(0.01f, 0.01f, 0.01f);
     animate(Motion::Idle, 0.0f);
     return true;

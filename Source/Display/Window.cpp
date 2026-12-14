@@ -202,7 +202,6 @@ void Window::cleanup(void)
     if(Window::mHandle != nullptr)
     {
         ShowWindow(Window::mHandle, SW_HIDE);
-        ShowCursor(TRUE);
         DestroyWindow(Window::mHandle);
     }
 
@@ -327,6 +326,8 @@ void Window::updateWindowSize(const LONG& width, const LONG& height)
 // -------------------------------------------------------------------
 LRESULT CALLBACK Window::WndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
+    if(Input::handleMessage(hWnd, uMsg, wParam, lParam)) return 0;
+
     switch(uMsg)
     {
         // ウィンドウのメッセージ
@@ -360,26 +361,6 @@ LRESULT CALLBACK Window::WndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lPa
 
         case WM_DESTROY:
         PostQuitMessage(0);
-        break;
-
-
-        // キーボードとマウスのメッセージ
-        case WM_KEYDOWN:
-        case WM_SYSKEYDOWN:
-        case WM_KEYUP:
-        case WM_SYSKEYUP:
-        case WM_MOUSEMOVE:
-        case WM_LBUTTONDOWN:
-        case WM_LBUTTONUP:
-        case WM_RBUTTONDOWN:
-        case WM_RBUTTONUP:
-        case WM_MBUTTONDOWN:
-        case WM_MBUTTONUP:
-        case WM_MOUSEWHEEL:
-        if(Input::handleMessage(hWnd, uMsg, wParam, lParam))
-        {
-            return 0;
-        }
         break;
     }
 

@@ -11,7 +11,7 @@ float gridLine(float2 uv, float halfWidth)
     return max(coverage.x, coverage.y);
 }
 
-float4 PS_Main(PS_INPUT input) : SV_TARGET
+SurfaceOutput PS_Main(PS_INPUT input)
 {
     float3 normal = input.normal;
     float3 albedo;
@@ -41,9 +41,14 @@ float4 PS_Main(PS_INPUT input) : SV_TARGET
     {
         albedo = lerp(1.0f, 0.008f, gridLine(input.uv, 0.875f));
     }
-    float3 color = shadeSurface(albedo, input.worldPosition, normalize(normal), input.position.xy);
+    if(baseColor.w > 0 && input.uv.x >= 0)
+    {
+        albedo = 1;
+        marker = 0;
+    }
+    SurfaceOutput output = shadeSurface(albedo, input.worldPosition, normalize(normal), input.position.xy);
     // 影の中でも原点を見失わないよう、照明計算後にリングを重ねる
     float fog = max(length(input.worldPosition - gEye) - gFogStart, 0.0f) * gFogDensity;
-    color = lerp(color, float3(1.0f, 0.72f, 0.01f), marker * exp(-fog * fog));
-    return float4(color, 1.0f);
+    output.color.rgb = lerp(output.color.rgb, float3(1.0f, 0.72f, 0.01f), marker * exp(-fog * fog));
+    return output;
 }

@@ -34,6 +34,10 @@ namespace Ark
             std::optional<WString>           texture;   // "texture"  テクスチャ名(解決方法は各オブジェクトが決める)
             std::optional<CameraSettings> camera;
             std::optional<XMFLOAT3> lookAt;
+            XMFLOAT4 baseColor = {1, 1, 1, 0};
+            float roughness = 0.65f;
+            float metallic = 0.0f;
+            bool cameraIgnore = false;
             EffectSettings effects;
             std::optional<Light> light;       // 検証済みの光源設定
             std::optional<XMFLOAT3> position;  // "position" ワールド座標
@@ -102,7 +106,12 @@ namespace Ark
                     }
 
                     T* obj = ObjectManager::createModel<T>(*desc.model);
-                    if(obj) obj->setEffects(desc.effects);
+                    if(obj)
+                    {
+                        obj->setCameraIgnore(desc.cameraIgnore);
+                        obj->setEffects(desc.effects);
+                        obj->setMaterial(desc.baseColor, desc.roughness, desc.metallic);
+                    }
                     return applyDesc(obj, desc);
                 });
             }

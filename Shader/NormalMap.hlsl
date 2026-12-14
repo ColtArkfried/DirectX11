@@ -13,21 +13,9 @@
 // 凹凸が逆に見える(凹むはずの所が出っ張って見える)場合は、切り替える
 #define NORMAL_MAP_DIRECTX_STYLE 0
 
-// ===================================================================
-// 定数バッファ (C++側の DirectXManager::CONSTANT_BUFFER と同じ並び)
-// ===================================================================
-cbuffer ConstantBuffer : register(b0)
-{
-    matrix world;
-    matrix view;
-    matrix projection;
-    float4 normalScale;
-};
-
 // テクスチャとサンプラー
 Texture2D gDiffuse   : register(t0);
 Texture2D gNormalMap : register(t2);
-SamplerState gSampler : register(s0);
 
 #ifdef SKINNED
 cbuffer Bones : register(b1)
@@ -93,7 +81,7 @@ PS_INPUT VS_Main(VS_INPUT input)
 // ===================================================================
 // ピクセルシェーダー (PS_Main)
 // ===================================================================
-float4 PS_Main(PS_INPUT input) : SV_TARGET
+SurfaceOutput PS_Main(PS_INPUT input)
 {
     float4 texColor = gDiffuse.Sample(gSampler, input.uv);
     float3 mapValue = gNormalMap.Sample(gSampler, input.uv).rgb;
@@ -117,6 +105,7 @@ float4 PS_Main(PS_INPUT input) : SV_TARGET
         // tn.x * T + tn.y * B + tn.z * N
         N = normalize(mul(tn, float3x3(T, B, N)));
     }
-    float3 color = shadeSurface(texColor.rgb, input.worldPosition, N, input.position.xy);
-    return float4(color, texColor.a);
+    SurfaceOutput output = shadeSurface(texColor.rgb, input.worldPosition, N, input.position.xy);
+    output.color.a = texColor.a;
+    return output;
 }

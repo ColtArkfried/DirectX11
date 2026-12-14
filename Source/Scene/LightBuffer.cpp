@@ -21,7 +21,7 @@ namespace
         UINT count;
         UINT useDefault;
         UINT useAO;
-        UINT padding;
+        UINT diffuseOnlyMask; // 各光源の拡散光限定フラグ
         XMFLOAT3 eye;
         float fogStart;
         XMFLOAT3 fogColor;
@@ -29,12 +29,13 @@ namespace
         XMFLOAT3 forward;
         float flashlightRange;
         float flashlightIntensity;
-        float reserved[3];
+        XMFLOAT3 lampOrigin;
         XMFLOAT4X4 view;
         XMFLOAT4 projection;
         LIGHT_DATA lights[LightBuffer::MAX_LIGHTS];
     };
 
+    static_assert(LightBuffer::MAX_LIGHTS <= 32);
     static_assert(sizeof(LIGHT_DATA) == 32);
     static_assert(sizeof(LIGHT_BUFFER) == 160 + 32 * LightBuffer::MAX_LIGHTS);
 }
@@ -59,9 +60,15 @@ bool LightBuffer::bind(ID3D11DeviceContext* context, const std::vector<Light*>& 
     XMFLOAT4X4 projection;
     XMStoreFloat4x4(&projection, camera.getProjectionMatrix());
     data.projection = {projection._11, projection._22, projection._33, projection._43};
+    // ライトの影を生成できない場合も照射位置と向きを保つ
     data.forward = camera.getForward();
+    data.lampOrigin = data.eye;
+    if(camera.getFlashlightPose(data.lampOrigin, data.forward))
+    {
+        XMStoreFloat3(&data.forward, XMVector3Normalize(XMLoadFloat3(&data.forward)));
+    }
     data.fogStart = settings.fogStart;
-    data.fogColor = settings.fogColor;
+    data.fogColor = settings.backgroundColor();
     data.fogDensity = settings.fogDensity;
     data.flashlightRange = camera.isFlashlightOn() ? settings.flashlightRange : 0.0f;
     data.flashlightIntensity = settings.flashlightIntensity;
@@ -71,6 +78,7 @@ bool LightBuffer::bind(ID3D11DeviceContext* context, const std::vector<Light*>& 
         if(!light->getProcessFlag() || light->getDeleteFlag()) continue;
         if(data.count == MAX_LIGHTS) break;
 
+        if(light->isDiffuseOnly()) data.diffuseOnlyMask |= 1u << data.count;
         LIGHT_DATA& entry = data.lights[data.count++];
         entry.color = light->getColor();
         entry.intensity = light->getIntensity();

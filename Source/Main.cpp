@@ -5,6 +5,7 @@
 #include "Display.h"
 #include "Display/FrameOverlay.h"
 #include "Display/Bloom.h"
+#include "Display/ScreenReflections.h"
 #include "Device.h"
 #include "Scene.h"
 #include "Scene/CharacterController.h"
@@ -30,7 +31,6 @@ int main(int argc, char* argv[])
     Window::setup(WindowSize(1280,720));
     RenderTarget mainTarget;
     Bloom bloom;
-    bool bloomEnabled = true;
     const bool deviceReady = DirectXManager::setup(Window::getHandle(), Window::getWidth(), Window::getHeight());
     const bool bloomReady = deviceReady && bloom.setup(DirectXManager::getSwapChain().Get(), mainTarget);
     if(!deviceReady || (!bloomReady && !mainTarget.setupBackBuffer(DirectXManager::getSwapChain().Get())))
@@ -45,6 +45,17 @@ int main(int argc, char* argv[])
         return EXIT_FAILURE;
     }
 
+    ScreenReflections reflections;
+    const bool reflectionReady = bloomReady && reflections.setup(mainTarget);
+    RenderSettings settings;
+    settings.bloom = bloomReady;
+    settings.ssr = reflectionReady;
+    if(!reflectionReady)
+    {
+        reflections = {};
+        DUMP(L"SSRを初期化できないため環境マップのみ使用します");
+    }
+
     // シーンに置けるオブジェクトの種類を登録(JSONの "type" に書く名前)
     SceneBuilder::registerType<Camera>(L"Camera");
     SceneBuilder::registerLight(L"DirectionalLight", LightType::eDirectional);
@@ -56,15 +67,23 @@ int main(int argc, char* argv[])
     SceneBuilder::registerModel<PrimitiveModel>(L"PrimitiveModel");
 
     // 起動引数に応じたテストシーンを読み込む
-    const bool city = argc > 1 && String(argv[1]) == "--city";
-    const bool demo = argc > 1 && String(argv[1]) == "--effects";
-    const bool primitives = argc > 1 && String(argv[1]) == "--primitives";
-    const bool character = argc > 1 && String(argv[1]) == "--character";
+    const auto hasOption = [&](const char* option)
+    {
+        for(int i = 1; i < argc; ++i)
+        {
+            if(String(argv[i]) == option) return true;
+        }
+        return false;
+    };
+    const bool city = hasOption("--city");
+    const bool demo = !city && hasOption("--effects");
+    const bool primitives = !city && !demo && hasOption("--primitives");
+    const bool character = !demo && !primitives && hasOption("--character");
     CharacterController controller;
     bool sceneLoaded = SceneBuilder::load(primitives ? L"Data/Json/Primitives.json" :
         demo ? L"Data/Json/Effects.json" :
         city ? L"Data/Json/FogCity.json" : L"Data/Json/Layout.json");
-    if(sceneLoaded && character) sceneLoaded = controller.setup();
+    if(sceneLoaded && character) sceneLoaded = controller.setup(city);
     TextureModel* movingTower = nullptr;
     float elapsed = 0.0f;
 
@@ -95,8 +114,11 @@ int main(int argc, char* argv[])
             Input::update();
 
             // 描画負荷と見た目の比較用
-            if(Input::isKeyTrigger(VK_F2)) bloomEnabled = !bloomEnabled;
-            if(Input::isKeyTrigger(VK_F3)) Model::enableCulling = !Model::enableCulling;
+            if(bloomReady && Input::isKeyTrigger(VK_F2)) settings.bloom = !settings.bloom;
+            if(reflectionReady && Input::isKeyTrigger(VK_F4)) settings.ssr = !settings.ssr;
+            if(Input::isKeyTrigger(VK_F3)) settings.culling = !settings.culling;
+            const bool panelClick = overlay.update(settings, ObjectManager::getMainCamera(), bloomReady, reflectionReady);
+            Model::enableCulling = settings.culling;
 
             // デモでは塔を生成し、接触させた後に破棄する
             if(demo)
@@ -126,7 +148,7 @@ int main(int argc, char* argv[])
 
             // 検証シーンでは画面中央に向けて球を一つ飛ばす
             if(character) controller.update();
-            else if(!city && !demo && (Input::isMouseTrigger(MouseButton::eLeft) || Input::isKeyTrigger(VK_SPACE)))
+            else if(!city && !demo && ((!panelClick && Input::isMouseTrigger(MouseButton::eLeft)) || Input::isKeyTrigger(VK_SPACE)))
             {
                 if(const Camera* camera = ObjectManager::getMainCamera())
                 {
@@ -138,14 +160,14 @@ int main(int argc, char* argv[])
 
             // シーンの描画結果をバックバッファに確定してから表示する
             const Camera* camera = ObjectManager::getMainCamera();
-            const XMFLOAT3 background = camera && camera->getSettings().fogDensity > 0.0f
-                ? camera->getSettings().fogColor : XMFLOAT3(0.2f, 0.2f, 0.2f);
+            const XMFLOAT3 background = camera ? camera->getSettings().backgroundColor() : XMFLOAT3(0.2f, 0.2f, 0.2f);
             const float clearColor[4] = {background.x, background.y, background.z, 1.0f};
             mainTarget.begin(clearColor);
-            const uint64_t triangles = ObjectManager::drawAll();
+            const auto* ssr = settings.ssr && camera && !ObjectManager::getModels().empty() ? &reflections : nullptr;
+            const uint64_t triangles = ObjectManager::drawAll(ssr);
             mainTarget.end();
-            if(bloomReady) bloom.composite(bloomEnabled);
-            if(camera) overlay.draw(FrameController::getCurrentFps(), triangles, camera->getPosition());
+            if(bloomReady) bloom.composite(settings.bloom, ssr);
+            if(camera) overlay.draw(FrameController::getCurrentFps(), triangles, camera->getPosition(), settings);
             DirectXManager::present();
 
             FrameController::endFrame();
@@ -153,6 +175,7 @@ int main(int argc, char* argv[])
     }
 
     // 終了処理
+    reflections = {};
     overlay = {};
     bloom = {};
     ObjectManager::cleanupAll();

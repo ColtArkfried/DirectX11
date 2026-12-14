@@ -1,5 +1,10 @@
 ﻿#pragma once
 
+namespace Ark::Display
+{
+    class ScreenReflections;
+}
+
 // 内部で使用する標準ライブラリ
 #include <d3d11.h>
 #include <DirectXCollision.h>
@@ -33,6 +38,7 @@ namespace Ark
         class Skybox;
         class Model;
         class PrimitiveModel;
+        class TextureModel;
 
         // -------------------------------------------------------------------
         // リソースの型
@@ -62,6 +68,8 @@ namespace Ark
         {
             ComPtr<ID3D11Buffer> pVertex;
             ComPtr<ID3D11Buffer> pIndex;
+            std::vector<XMFLOAT3> positions; // 静的モデルの衝突判定用
+            std::vector<uint32_t> indices;
             BoundingBox bounds; // メッシュのローカル空間での境界
             UINT indexCount = 0;
             UINT stride = 0; // 頂点1つのサイズ
@@ -156,7 +164,7 @@ namespace Ark
             static void emitEffect(EffectEvent event, const XMFLOAT3& position);
 
             // 描画処理
-            static uint64_t drawAll(void);
+            static uint64_t drawAll(const Ark::Display::ScreenReflections* reflections = nullptr);
             static Camera* getMainCamera(void) { return mCameras.empty() ? nullptr : mCameras.front(); }
 
             // 削除フラグ(mDeleteFlag)が立っているオブジェクトを一括破棄
@@ -332,7 +340,7 @@ namespace Ark
 
             auto meshes = std::make_shared<std::vector<MESH_RESOURCE>>();
 
-            for(const IMPORTED_MESH& src : imported.meshes)
+            for(IMPORTED_MESH& src : imported.meshes)
             {
                 // 頂点の型 V に変換
                 std::vector<V> vertices;
@@ -380,6 +388,11 @@ namespace Ark
                     return nullptr;
                 }
 
+                if constexpr(std::is_same_v<T, TextureModel> || primitive)
+                {
+                    mesh.positions = std::move(src.positions);
+                    mesh.indices = std::move(src.indices);
+                }
                 meshes->push_back(std::move(mesh));
             }
 
