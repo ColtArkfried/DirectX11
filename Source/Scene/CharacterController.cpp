@@ -1,69 +1,106 @@
 ﻿#include "CharacterController.h"
 #include "PrimitiveModel.h"
+#include "SkinnedModel.h"
 #include "TextureModel.h"
 #include "../Device/Input.h"
 
 using namespace Ark::Scene;
 using Ark::Device::Input;
 
-bool CharacterController::setup(bool city)
+bool CharacterController::setup(bool city, const WString& shaderPath, bool useFallback)
 {
+    mCity = city;
     mCamera = ObjectManager::getMainCamera();
-    if(!mCamera) return false;
-    mPlayer = ObjectManager::createObject<SkinnedModel>();
-    if(!mPlayer->loadCharacter())
+    bool autoSpawned = false;
+    Model* first = nullptr;
+    Model* legacy = nullptr;
+    for(auto* model : ObjectManager::getModels())
     {
-        DUMP(L"キャラクターのモデル、テクスチャ、モーションの読み込みに失敗しました");
+        auto* character = model->getCharacter();
+        if(!character || model->getDeleteFlag()) continue;
+        if(!legacy && character->control() == CharacterControl::Default) legacy = model;
+        if(!first && character->isControlled()) first = model;
+        if(character->acceptsUser()) mPlayer = model;
+    }
+
+    // 旧形式の起動設定は制御方式を明示していない個体だけを操作対象にする
+    if(!mPlayer && useFallback)
+    {
+        if(!mCamera) return false;
+        if(legacy)
+        {
+            legacy->getCharacter()->mSettings.control = CharacterControl::User;
+            mPlayer = legacy;
+        }
+        else
+        {
+            auto* skinned = ObjectManager::createObject<SkinnedModel>();
+            if(!skinned->loadCharacter(shaderPath)) return false;
+            skinned->setPosition(city ? mCamera->getPosition() : XMFLOAT3(0, 0, -2));
+            skinned->setRotation(0, XM_PI, 0);
+            skinned->attachCharacter({{}, CharacterControl::User});
+            mPlayer = skinned;
+            autoSpawned = true;
+        }
+    }
+    if(!mPlayer && !first) return true;
+    if(mPlayer && !mCamera)
+    {
+        DUMP(L"ユーザー操作には Camera が必要です");
         return false;
     }
-    mCity = city;
-    if(mCity)
+
+    // 全員が同じ地形を使う。動くモデルを固定の壁として登録しない
+    const auto* reference = (mPlayer ? mPlayer : first)->getCharacter();
+    const float streetY = reference->feet().y - (city && autoSpawned ? 1.62f : 0.0f);
+    for(auto* model : ObjectManager::getModels())
     {
-        // FogCityの自由視点の足元を出発地点にする
-        mSpawn = mCamera->getPosition();
-        for(auto* model : ObjectManager::getModels())
+        if(model->isCharacter() || model->getDeleteFlag() || !model->getProcessFlag()) continue;
+        if(city)
         {
-            if(auto* street = dynamic_cast<TextureModel*>(model)) mStreets.add(*street, mSpawn.y - 1.62f);
+            if(auto* street = dynamic_cast<TextureModel*>(model)) mStreets.add(*street, streetY);
         }
-        mSpawn.y = mStreets.groundAt(mSpawn, 0.0f);
-        if(mSpawn.y < -10 || mStreets.blocked(mSpawn))
+        else if(auto* part = dynamic_cast<PrimitiveModel*>(model))
         {
-            DUMP(L"街の開始地点に立てません");
+            if(part->isCube() || part->isFloor()) mStreets.add(*part, streetY);
+        }
+    }
+    for(auto* model : ObjectManager::getModels())
+    {
+        if(!model->isControlled() || model->getDeleteFlag()) continue;
+        if(!model->getCharacter()->setup(city ? &mStreets : nullptr))
+        {
+            DUMP(L"街の開始地点に立てません: %ls", model->getCharacter()->id().c_str());
             return false;
         }
     }
-    else
+    if(mPlayer)
     {
-        // テストコースの固定形状も街と同じ三角形でカメラの衝突を判定する
-        for(auto* model : ObjectManager::getModels())
-        {
-            auto* part = dynamic_cast<PrimitiveModel*>(model);
-            if(!part || !part->getProcessFlag() || part->getDeleteFlag()) continue;
-            if(part->isCube() || part->isFloor()) mStreets.add(*part, mSpawn.y);
-        }
+        const auto* player = mPlayer->getCharacter();
+        mYaw = mMoveYaw = player->facing();
+        mCamera->setTarget(mPlayer, player->focusHeight() - player->mOriginHeight);
     }
-    mInputX = mInputZ = 0;
-    mBlockedTime = mRearTurnTime = 0.0f;
-    mEyePlaced = false;
-    mFocusSpeed = mExtendDelay = 0.0f;
-    mReturningEye = false;
-    mRecoveringView = false;
-    mEyeStuckTime = 0.0f;
     mEyeDistance = mDistance;
-    mPlayer->setPosition(mSpawn);
-    mCamera->setTarget(mPlayer, 1.0f);
     mLastUpdate = std::chrono::steady_clock::now();
     return true;
 }
 
-void CharacterController::update()
+bool CharacterController::submit(const WString& id, const CharacterCommand& command)
 {
-    static constexpr CameraAvoidanceSettings CAMERA_SETTINGS{};
-    using Motion = SkinnedModel::Motion;
-    const auto now = std::chrono::steady_clock::now();
-    const float dt = (std::min)(0.05f, std::chrono::duration<float>(now - mLastUpdate).count());
-    mLastUpdate = now;
+    if(id.empty()) return false;
+    for(auto* model : ObjectManager::getModels())
+    {
+        const auto character = model->getCharacter();
+        if(character && character->id() == id && model->getProcessFlag() && !model->getDeleteFlag())
+        {
+            return character->submit(command);
+        }
+    }
+    return false;
+}
 
+CharacterCommand CharacterController::readInput()
+{
     // 視界を戻す短い旋回中だけマウスによる上書きを止める
     if(mRearTurnTime <= 0.0f && Input::isMouseDown(Device::MouseButton::eRight))
     {
@@ -77,7 +114,6 @@ void CharacterController::update()
     // カメラの水平角を基準に入力方向を決め、斜め移動でも速度を一定にする
     const int x = Input::isKeyDown('D') - Input::isKeyDown('A');
     const int z = Input::isKeyDown('W') - Input::isKeyDown('S');
-    const bool manualCamera = Input::isMouseDown(Device::MouseButton::eRight);
     // 自動回避中も押し続けている方向へ進み、入力変更時に視点と揃える
     if(x != mInputX || z != mInputZ)
     {
@@ -85,104 +121,48 @@ void CharacterController::update()
         mInputX = x;
         mInputZ = z;
     }
-    const bool moving = x || z;
-    const bool run = Input::isKeyDown(VK_SHIFT);
-    auto position = mPlayer->getPosition();
-    if(moving)
+    const float sine = std::sin(mMoveYaw);
+    const float cosine = std::cos(mMoveYaw);
+    return {x * cosine + z * sine, z * cosine - x * sine,
+        Input::isKeyDown(VK_SHIFT), Input::isKeyTrigger(VK_SPACE)};
+}
+
+void CharacterController::update()
+{
+    const auto now = std::chrono::steady_clock::now();
+    const float dt = (std::min)(0.05f, std::chrono::duration<float>(now - mLastUpdate).count());
+    mLastUpdate = now;
+    if(mPlayer && mPlayer->getDeleteFlag())
     {
-        const float heading = mMoveYaw + std::atan2(static_cast<float>(x), static_cast<float>(z));
-        const float turn = XMScalarModAngle(heading - mFacing);
-        mFacing = XMScalarModAngle(mFacing + std::clamp(turn, -dt * 12.0f, dt * 12.0f));
-        const float travel = (run ? 4.6f : 1.65f) * dt;
-        position.x += std::sin(heading) * travel;
-        position.z += std::cos(heading) * travel;
-        if(mCity) position = mStreets.slide(mPlayer->getPosition(), position);
+        mCamera->setTarget(nullptr);
+        mPlayer = nullptr;
     }
 
-    if(mAirTime == 0.0f && Input::isKeyTrigger(VK_SPACE))
+    for(auto* model : ObjectManager::getModels())
     {
-        mVelocity = 5.3f;
-        mLanding = 0.0f;
+        if(!model->isControlled() || !model->getProcessFlag() || model->getDeleteFlag()) continue;
+        const auto input = model == mPlayer ? readInput() : CharacterCommand{};
+        model->getCharacter()->update(dt, input, mCity ? &mStreets : nullptr);
     }
-    const float oldY = position.y;
-    position.y += (mVelocity - 6.0f * dt) * dt;
-    mVelocity -= 12.0f * dt;
+    if(mPlayer && mPlayer->getProcessFlag()) updateCamera(dt, *mPlayer->getCharacter());
+}
 
-    // 接地中だけ足元から一段分の高さまで上面に乗れるようにする
-    const float stepHeight = moving && mAirTime == 0.0f && mVelocity <= 0.0f ? StreetCollision::STEP_HEIGHT : 0.0f;
-
-    // 水平な床と直方体の上面に着地し、側面では水平移動だけを押し戻す
-    constexpr float RADIUS = 0.36f;
-    float ground = mCity ? mStreets.groundAt({position.x, oldY, position.z}, mAirTime > 0 ? 0.01f : StreetCollision::STEP_HEIGHT) : -1000.0f;
-    for(const auto* model : ObjectManager::getModels())
-    {
-        const auto* part = dynamic_cast<const PrimitiveModel*>(model);
-        if(!part || !part->getProcessFlag() || part->getDeleteFlag()) continue;
-        const auto& center = part->getPosition();
-        const auto& scale = part->getScale();
-        const float halfX = std::abs(scale.x) * 0.5f;
-        const float halfZ = std::abs(scale.z) * 0.5f;
-        const float dx = position.x - center.x;
-        const float dz = position.z - center.z;
-        if(part->isFloor())
-        {
-            if(std::abs(dx) <= halfX && std::abs(dz) <= halfZ)
-                ground = (std::max)(ground, center.y);
-            continue;
-        }
-        if(!part->isCube()) continue;
-        const float top = center.y + std::abs(scale.y) * 0.5f;
-        const float bottom = 2.0f * center.y - top;
-        const float px = halfX + RADIUS - std::abs(dx);
-        const float pz = halfZ + RADIUS - std::abs(dz);
-        if(px <= 0 || pz <= 0) continue;
-        if(oldY + stepHeight >= top - 0.001f) ground = (std::max)(ground, top);
-        else if(position.y + 1.75f > bottom)
-        {
-            if(px < pz) position.x += std::copysign(px, dx);
-            else position.z += std::copysign(pz, dz);
-        }
-    }
-
-    if(position.y < -10.0f)
-    {
-        position = mSpawn;
-        ground = mSpawn.y;
-    }
-    const auto& old = mPlayer->getPosition();
-    const bool advancing = moving && (std::abs(old.x - position.x) + std::abs(old.z - position.z) > 0.0001f);
-    Motion motion = advancing ? (run ? Motion::Run : Motion::Walk) : Motion::Idle;
-    if(position.y <= ground && mVelocity <= 0.0f)
-    {
-        position.y = ground;
-        if(mAirTime > 0.1f) mLanding = 0.25f;
-        mVelocity = mAirTime = 0.0f;
-        if(mLanding > 0.0f)
-        {
-            mLanding -= dt;
-            if(advancing) motion = run ? Motion::RunLand : Motion::WalkLand;
-        }
-    }
-    else
-    {
-        mAirTime += dt;
-        motion = mAirTime < 0.26f ? Motion::Jump : Motion::Air;
-    }
-    mPlayer->setPosition(position);
-    mPlayer->setRotation(0, mFacing + XM_PI, 0);
-    mPlayer->animate(motion, dt);
-
+void CharacterController::updateCamera(float dt, const Character& player)
+{
+    static constexpr CameraAvoidanceSettings CAMERA_SETTINGS{};
+    const bool manualCamera = Input::isMouseDown(Device::MouseButton::eRight);
+    const auto position = player.feet();
     // 右肩の少し前から体の正面へ照射し、カメラの旋回から独立させる
     if(mCity)
     {
-        const float forwardX = std::sin(mFacing);
-        const float forwardZ = std::cos(mFacing);
+        const float forwardX = std::sin(player.facing());
+        const float forwardZ = std::cos(player.facing());
         mCamera->setFlashlightPose({position.x + forwardX * 0.38f + forwardZ * 0.22f, position.y + 1.45f,
             position.z + forwardZ * 0.38f - forwardX * 0.22f}, {forwardX, -0.22f, forwardZ});
     }
 
     // 段差で視線が跳ねないよう、視点と注視点に同じ臨界減衰を適用する
-    const float targetY = position.y + 1.0f;
+    const float targetY = position.y + player.focusHeight();
     if(!mEyePlaced) mFocusY = targetY;
     constexpr float RESPONSE = 16.0f;
     const float decay = std::exp(-RESPONSE * dt);
@@ -190,7 +170,7 @@ void CharacterController::update()
     const float change = (mFocusSpeed + RESPONSE * error) * dt;
     mFocusY = targetY + (error + change) * decay;
     mFocusSpeed = (mFocusSpeed - RESPONSE * change) * decay;
-    mCamera->setTarget(mPlayer, mFocusY - position.y);
+    mCamera->setTarget(mPlayer, mFocusY - mPlayer->getPosition().y);
     const XMVECTOR focus = XMVectorSet(position.x, mFocusY, position.z, 0);
     const float horizontal = std::cos(mPitch);
     const auto direction = [&](float yaw)
@@ -329,8 +309,37 @@ void CharacterController::update()
         const auto origin = XMLoadFloat3(&start);
         auto move = XMLoadFloat3(&eye) - origin;
 
-        // 停止後の追いつき速度を制限し、現在位置から移動先までを判定する
-        move = XMVector3ClampLength(move, 0.0f, EYE_SPEED * dt);
+        // 大きな旋回を直線で補間すると円の内側を横切るため、注視点からの角度と距離を別々に進める
+        const float maxTravel = EYE_SPEED * dt;
+        if(XMVectorGetX(XMVector3LengthSq(move)) > maxTravel * maxTravel)
+        {
+            const auto offset = origin - focus;
+            const float radius = XMVectorGetX(XMVector3Length(offset));
+            if(radius > CAMERA_SETTINGS.minimumDistance && !mRecoveringView)
+            {
+                const float yaw = std::atan2(-XMVectorGetX(offset), -XMVectorGetZ(offset));
+                const float pitch = std::asin(std::clamp(XMVectorGetY(offset) / radius, -1.0f, 1.0f));
+                const float yawDelta = XMScalarModAngle(mYaw - yaw);
+                const float pitchDelta = mPitch - pitch;
+                const float angle = std::hypot(yawDelta, pitchDelta);
+
+                // 高速ドラッグでも衝突判定の区間が長くなりすぎないようにする
+                const float maxAngle = (std::min)(12.0f * dt, XM_PI / 12.0f);
+                const float fraction = angle > maxAngle ? maxAngle / angle : 1.0f;
+                const float nextYaw = yaw + yawDelta * fraction;
+                const float nextPitch = pitch + pitchDelta * fraction;
+                const float nextRadius = radius + std::clamp(distance - radius, -maxTravel, maxTravel);
+                const float horizontalRadius = std::cos(nextPitch) * nextRadius;
+                const auto next = XMVectorSet(-std::sin(nextYaw) * horizontalRadius,
+                    (std::max)(std::sin(nextPitch) * nextRadius, position.y + 0.15f - mFocusY),
+                    -std::cos(nextYaw) * horizontalRadius, 0.0f);
+                move = next - offset;
+            }
+            else
+            {
+                move = XMVector3ClampLength(move, 0.0f, maxTravel);
+            }
+        }
         XMFLOAT3 delta;
         XMStoreFloat3(&delta, move);
         XMFLOAT3 contact = {};

@@ -178,6 +178,7 @@
     <ClCompile Include="Source\Scene\TextureModel.cpp" />
     <ClCompile Include="Source\Scene\SkinnedModel.cpp" />
     <ClCompile Include="Source\Scene\StreetCollision.cpp" />
+    <ClCompile Include="Source\Scene\Character.cpp" />
     <ClCompile Include="Source\Scene\CharacterController.cpp" />
     <ClCompile Include="Source\Scene\PrimitiveModel.cpp" />
     <ClCompile Include="Source\Utility\PathRegister.cpp" />
@@ -213,6 +214,7 @@
     <ClInclude Include="Source\Scene\TextureModel.h" />
     <ClInclude Include="Source\Scene\SkinnedModel.h" />
     <ClInclude Include="Source\Scene\StreetCollision.h" />
+    <ClInclude Include="Source\Scene\Character.h" />
     <ClInclude Include="Source\Scene\CharacterController.h" />
     <ClInclude Include="Source\Scene\PrimitiveModel.h" />
     <ClInclude Include="Source\Utility.h" />

@@ -12,6 +12,7 @@ namespace Ark { namespace Scene { class Model; } }
 
 #include "../Common.h"
 #include "BaseObject.h"
+#include "Character.h"
 #include "Light.h"
 #include "Camera.h"
 #include "ObjectManager.h"
@@ -30,6 +31,7 @@ namespace Ark
         struct SceneObjectDesc
         {
             WString                          type;      // "type"     登録した型名(例: L"TextureModel")
+            WString                          shader;    // モデル用のHLSLパス
             std::optional<WString>           model;     // "model"    モデルのキー(例: L"ground" / L"ground/broken")
             std::optional<WString>           texture;   // "texture"  テクスチャ名(解決方法は各オブジェクトが決める)
             std::optional<CameraSettings> camera;
@@ -37,12 +39,20 @@ namespace Ark
             XMFLOAT4 baseColor = {1, 1, 1, 0};
             float roughness = 0.65f;
             float metallic = 0.0f;
+            std::optional<CharacterSettings> character; // 描画型から独立した制御設定
             bool cameraIgnore = false;
             EffectSettings effects;
             std::optional<Light> light;       // 検証済みの光源設定
             std::optional<XMFLOAT3> position;  // "position" ワールド座標
             std::optional<XMFLOAT3> rotation;  // "rotation" JSONでは度(degree)。ここではラジアンに変換済み
             std::optional<XMFLOAT3> scale;     // "scale"    数値1つなら xyz 同じ値
+        };
+
+        struct StartupSettings
+        {
+            std::string scene;
+            bool character = false;
+            WString characterShader;
         };
 
         /* -------------------------------------------------------------------
@@ -73,6 +83,8 @@ namespace Ark
         {
         public:
 
+            static bool loadStartup(StartupSettings& settings);
+            static void registerCharacter();
             static void registerLight(const WString& typeName, LightType type);
 
             // FBXを読み込まない型(カメラ・ライト・スカイボックスなど)を登録する
@@ -105,7 +117,7 @@ namespace Ark
                         return nullptr; // parse で検証済みのため通常は来ない
                     }
 
-                    T* obj = ObjectManager::createModel<T>(*desc.model);
+                    T* obj = ObjectManager::createModelWithShader<T>(*desc.model, desc.shader);
                     if(obj)
                     {
                         obj->setCameraIgnore(desc.cameraIgnore);

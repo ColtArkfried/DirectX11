@@ -1,4 +1,5 @@
 {
+    "scene": "layout",
     "objects": [
         {
             "type": "Camera",
@@ -25,8 +26,19 @@
             "diffuseOnly": true
         },
         {
+            "type": "Character",
+            "player": true,
+            "model": "cube",
+            "position": [ 0, 0, -2 ],
+            "rotation": [ 0, 0, 0 ],
+            "scale": [0.5, 1.0, 0.5],
+            "baseColor": 0.3,
+            "roughness": 0.40
+        },
+        {
             "type": "PrimitiveModel",
             "model": "floor",
+            "shader": "Primitive.hlsl",
             "baseColor": [ 0.09, 0.11, 0.14 ],
             "roughness": 0.18,
             "position": [ 0, 0, 0 ],

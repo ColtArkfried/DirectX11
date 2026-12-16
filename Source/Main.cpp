@@ -64,9 +64,10 @@ int main(int argc, char* argv[])
     SceneBuilder::registerModel<NormalMapModel>(L"NormalMapModel");
     SceneBuilder::registerModel<TextureModel>(L"TextureModel");
 
+    SceneBuilder::registerCharacter();
     SceneBuilder::registerModel<PrimitiveModel>(L"PrimitiveModel");
 
-    // 起動引数に応じたテストシーンを読み込む
+    // 引数がなければ Layout.json の起動設定を使う
     const auto hasOption = [&](const char* option)
     {
         for(int i = 1; i < argc; ++i)
@@ -75,15 +76,21 @@ int main(int argc, char* argv[])
         }
         return false;
     };
-    const bool city = hasOption("--city");
-    const bool demo = !city && hasOption("--effects");
-    const bool primitives = !city && !demo && hasOption("--primitives");
-    const bool character = !demo && !primitives && hasOption("--character");
+    StartupSettings startup;
+    if(argc > 1)
+    {
+        if(hasOption("--city")) startup.scene = "city";
+        else if(hasOption("--effects")) startup.scene = "effects";
+        else if(hasOption("--primitives")) startup.scene = "primitives";
+        else startup.scene = "layout";
+        startup.character = hasOption("--character");
+    }
+    bool sceneLoaded = SceneBuilder::loadStartup(startup);
+    const bool city = startup.scene == "city";
+    const bool demo = startup.scene == "effects";
+    const bool useFallback = startup.character && (city || startup.scene == "layout");
     CharacterController controller;
-    bool sceneLoaded = SceneBuilder::load(primitives ? L"Data/Json/Primitives.json" :
-        demo ? L"Data/Json/Effects.json" :
-        city ? L"Data/Json/FogCity.json" : L"Data/Json/Layout.json");
-    if(sceneLoaded && character) sceneLoaded = controller.setup(city);
+    if(sceneLoaded) sceneLoaded = controller.setup(city, startup.characterShader, useFallback);
     TextureModel* movingTower = nullptr;
     float elapsed = 0.0f;
 
@@ -146,9 +153,11 @@ int main(int argc, char* argv[])
                 if(elapsed >= 5.0f) elapsed = 0.0f;
             }
 
+            // プログラムからの指示は controller.submit() で更新前に渡す。自由視点でも全員を更新する
+            controller.update();
+
             // 検証シーンでは画面中央に向けて球を一つ飛ばす
-            if(character) controller.update();
-            else if(!city && !demo && ((!panelClick && Input::isMouseTrigger(MouseButton::eLeft)) || Input::isKeyTrigger(VK_SPACE)))
+            if(!controller.isActive() && !city && !demo && ((!panelClick && Input::isMouseTrigger(MouseButton::eLeft)) || Input::isKeyTrigger(VK_SPACE)))
             {
                 if(const Camera* camera = ObjectManager::getMainCamera())
                 {

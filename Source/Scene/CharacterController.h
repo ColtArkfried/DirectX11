@@ -1,6 +1,6 @@
 ﻿#pragma once
 
-#include "SkinnedModel.h"
+#include "Character.h"
 #include "Camera.h"
 #include "StreetCollision.h"
 #include <chrono>
@@ -25,15 +25,19 @@ namespace Ark::Scene
     class CharacterController
     {
     public:
-        bool setup(bool city);
+        bool setup(bool city, const WString& shaderPath = {}, bool useFallback = true);
+        bool isActive() const { return mPlayer != nullptr; }
+        bool submit(const WString& id, const CharacterCommand& command);
         void update();
 
     private:
-        SkinnedModel* mPlayer = nullptr;
+        CharacterCommand readInput();
+        void updateCamera(float dt, const Character& player);
+
+        Model* mPlayer = nullptr; // ユーザー入力とカメラ追従の対象
         Camera* mCamera = nullptr;
         StreetCollision mStreets;
         bool mCity = false;
-        XMFLOAT3 mSpawn = {0, 0, -2}; // 落下時の復帰地点
         float mYaw = 0.0f;          // カメラの水平角
         float mPitch = 0.18f;       // カメラの俯角
         float mDistance = 3.3f;     // 注視点からの距離
@@ -54,10 +58,6 @@ namespace Ark::Scene
         int mTurnSign = 0;           // 維持中の回転方向
         bool mReturningEye = false; // 行き止まりから安全な視点へ復帰中
         float mEyeStuckTime = 0.0f; // 接触で視点の追従が止まった時間
-        float mFacing = 0.0f;       // 移動方向
-        float mVelocity = 0.0f;     // 鉛直速度
-        float mAirTime = 0.0f;      // 離地からの経過時間
-        float mLanding = 0.0f;      // 着地動作の残り時間
         std::chrono::steady_clock::time_point mLastUpdate;
     };
 }

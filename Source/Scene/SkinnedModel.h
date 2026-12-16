@@ -10,7 +10,8 @@ namespace Ark::Scene
     public:
         enum class Motion { Idle, Walk, Run, Jump, Air, WalkLand, RunLand, Count };
 
-        bool loadCharacter();
+        bool loadCharacter(const WString& shaderPath = {});
+        void update() override;
         void animate(Motion motion, float seconds);
         void draw(const RenderContext& rc) override { drawMeshes(rc); }
 

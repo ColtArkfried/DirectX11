@@ -4,6 +4,8 @@
 
 // 継承元
 #include "BaseObject.h"
+#include "Character.h"
+#include <memory>
 #include "EffectSystem.h"
 
 // リソースの型(MeshListPtr / ShaderPtr など)
@@ -58,6 +60,14 @@ namespace Ark
                 mSurface = {roughness, metallic, 0, 0};
             }
 
+            void attachCharacter(const CharacterSettings& settings)
+            {
+                mCharacter = std::make_unique<Character>(*this, settings);
+            }
+            Character* getCharacter() const { return mCharacter.get(); }
+            bool isCharacter() const { return mCharacter != nullptr; }
+            bool isControlled() const { return mCharacter && mCharacter->isControlled(); }
+
             void setCameraIgnore(bool ignored) { mCameraIgnore = ignored; }
             bool isCameraIgnored() const { return mCameraIgnore; }
 
@@ -94,6 +104,7 @@ namespace Ark
             ComPtr<ID3D11Buffer> mBoneBuffer; // スキニング用の行列（静的モデルは未使用）
 
         private:
+            std::unique_ptr<Character> mCharacter; // キャラクターとして配置したモデルだけが所有する
             XMFLOAT3 mRotation = {}; // 行列と同時に更新する回転角（ラジアン）
         };
     }

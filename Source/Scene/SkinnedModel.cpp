@@ -1,4 +1,6 @@
 ﻿#include "SkinnedModel.h"
+#include "../Utility.h"
+#include "../Display/FrameController.h"
 #include <assimp/Importer.hpp>
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
@@ -38,7 +40,7 @@ namespace
     constexpr const char* ROOT = "Data/Assets/character/";
 }
 
-bool SkinnedModel::loadCharacter()
+bool SkinnedModel::loadCharacter(const WString& shaderPath)
 {
     Assimp::Importer importer;
     const aiScene* scene = importer.ReadFile(String(ROOT) + "model/Armature.fbx",
@@ -150,7 +152,7 @@ bool SkinnedModel::loadCharacter()
     }
 
     mMeshes = meshes;
-    mShader = ResourceCache::acquireShader<SkinnedModel>();
+    mShader = ResourceCache::acquireShader<SkinnedModel>(shaderPath);
     if(!mShader || !DirectXManager::createBuffer(nullptr, MAX_BONES * sizeof(XMMATRIX),
         D3D11_BIND_CONSTANT_BUFFER, mBoneBuffer.GetAddressOf())) return false;
     // 粗さ・金属度マップのないマネキンは半光沢の樹脂として扱う
@@ -158,6 +160,12 @@ bool SkinnedModel::loadCharacter()
     setScale(0.01f, 0.01f, 0.01f);
     animate(Motion::Idle, 0.0f);
     return true;
+}
+
+void SkinnedModel::update()
+{
+    if(!isControlled()) animate(Motion::Idle, Display::FrameController::getDeltaTime());
+    Model::update();
 }
 
 bool SkinnedModel::loadClip(Clip& clip, const String& path)

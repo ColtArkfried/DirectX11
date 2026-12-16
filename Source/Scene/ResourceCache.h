@@ -37,9 +37,9 @@ namespace Ark
 
             // T は SHADER_PATH と静的な VERTEX_INFO 配列を持つ型
             template<typename T>
-            static ShaderPtr acquireShader(void)
+            static ShaderPtr acquireShader(const WString& path = {})
             {
-                return acquireShader(T::SHADER_PATH, T::VERTEX_INFO,
+                return acquireShader(path.empty() ? T::SHADER_PATH : path, T::VERTEX_INFO,
                     static_cast<UINT>(std::size(T::VERTEX_INFO)));
             }
 

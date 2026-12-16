@@ -124,14 +124,20 @@ namespace Ark
             template<typename T, typename... Args>
             static T* createModel(const WString& key, Args&&... args)
             {
+                return createModelWithShader<T>(key, {}, std::forward<Args>(args)...);
+            }
+
+            template<typename T, typename... Args>
+            static T* createModelWithShader(const WString& key, const WString& path, Args&&... args)
+            {
                 MeshListPtr meshes = acquireMeshes<T>(key);
                 if(meshes == nullptr)
                 {
                     return nullptr;
                 }
 
-                // シェーダーはクラスが決める(モデルのキーとは無関係。同じクラスのモデルで共有される)
-                ShaderPtr shader = ResourceCache::acquireShader<T>();
+                // 指定がなければ型の既定シェーダーを使う
+                ShaderPtr shader = ResourceCache::acquireShader<T>(path);
                 if(shader == nullptr)
                 {
                     return nullptr;

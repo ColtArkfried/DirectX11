@@ -1,6 +1,8 @@
 ﻿#include "../Common.h"
 #include "SceneBuilder.h"
 #include "LightBuffer.h"
+#include "SkinnedModel.h"
+#include <unordered_set>
 
 #include <nlohmann/json.hpp>
 #include <cmath>
@@ -19,6 +21,21 @@ namespace
     {
         return std::filesystem::path(
             std::u8string(reinterpret_cast<const char8_t*>(s.data()), s.size())).wstring();
+    }
+
+    // Shader ディレクトリからの相対パスを解決する
+    WString shaderPath(const json& value)
+    {
+        const std::filesystem::path path(utf8ToWide(value.get<std::string>()));
+        if(path.has_root_path() || path.extension() != L".hlsl" || path.native().find(L'\0') != WString::npos)
+        {
+            throw std::runtime_error("shader には .hlsl ファイルを指定してください");
+        }
+        for(const auto& part : path)
+        {
+            if(part == L"..") throw std::runtime_error("shader に .. は指定できません");
+        }
+        return (*path.begin() == L"Shader" ? path : L"Shader" / path).generic_wstring();
     }
 
     // "key": [x, y, z] を読む。キー自体が無ければ std::nullopt
@@ -114,6 +131,11 @@ namespace
                     continue;
                 }
             }
+            if(o.contains("model") && k == "shader")
+            {
+                d.shader = shaderPath(*it);
+                continue;
+            }
             if(o.contains("model") && k == "cameraIgnore")
             {
                 if(!it->is_boolean()) throw std::runtime_error("cameraIgnore は真偽値で指定してください");
@@ -122,10 +144,19 @@ namespace
             }
             if(o.contains("model") && k == "baseColor")
             {
-                auto color = *readVec3(o, "baseColor");
+                XMFLOAT3 color;
+                if(it->is_number())
+                {
+                    const float gray = it->get<float>();
+                    color = {gray, gray, gray};
+                }
+                else
+                {
+                    color = *readVec3(o, "baseColor");
+                }
                 for(float value : {color.x, color.y, color.z})
                 {
-                    if(!(value >= 0 && value <= 1)) throw std::runtime_error("baseColor は0～1のRGBで指定してください");
+                    if(!(value >= 0 && value <= 1)) throw std::runtime_error("baseColor は0～1の数値またはRGBで指定してください");
                 }
                 d.baseColor = {color.x, color.y, color.z, 1};
                 continue;
@@ -231,10 +262,93 @@ namespace
             d.texture = utf8ToWide(o["texture"].get<std::string>());
         }
     }
+
+    // 操作設定を取り出し、残りを描画モデル共通の指定として検証する
+    void parseCharacter(const json& object, SceneObjectDesc& d, std::unordered_set<WString>& characterIds, bool& hasPlayer)
+    {
+        const auto& typeName = object.at("type").get_ref<const std::string&>();
+        json character = object;
+        auto& settings = d.character.emplace();
+        settings.id = utf8ToWide(character.value("id", std::string{}));
+        if(character.contains("id") && (settings.id.empty() || !characterIds.insert(settings.id).second))
+        {
+            throw std::runtime_error("キャラクターの id は空でない一意の文字列にしてください");
+        }
+        if(character.contains("control"))
+        {
+            if(character.contains("player")) throw std::runtime_error("control と player は併用できません");
+            const auto control = character.at("control").get<std::string>();
+            if(control == "none") settings.control = CharacterControl::None;
+            else if(control == "user") settings.control = CharacterControl::User;
+            else if(control == "program") settings.control = CharacterControl::Program;
+            else if(control == "both") settings.control = CharacterControl::Both;
+            else throw std::runtime_error("control は none, user, program, both から選んでください");
+        }
+        else if(character.value("player", false))
+        {
+            settings.control = CharacterControl::User;
+        }
+        if((settings.control == CharacterControl::Program || settings.control == CharacterControl::Both) && settings.id.empty())
+        {
+            throw std::runtime_error("プログラム制御には id が必要です");
+        }
+        if(settings.control == CharacterControl::User || settings.control == CharacterControl::Both)
+        {
+            if(hasPlayer) throw std::runtime_error("ユーザー操作の対象は1体だけです");
+            hasPlayer = true;
+        }
+
+        // 既存のモデル生成処理に描画とシェーダーの選択を任せる
+        if(!character.contains("model")) character["model"] = "character";
+        const auto key = character.at("model").get<std::string>();
+        const bool primitive = key == "cube" || key == "sphere";
+        const auto renderer = character.value("modelType", std::string(
+            key == "character" ? "SkinnedModel" : primitive ? "PrimitiveModel" : "TextureModel"));
+        if(typeName == "SkinnedModel" && renderer != "SkinnedModel")
+        {
+            throw std::runtime_error("SkinnedModel は人型専用です");
+        }
+        if(renderer == "SkinnedModel")
+        {
+            if(key != "character") throw std::runtime_error("SkinnedModel の model は character にしてください");
+        }
+        else
+        {
+            if(renderer == "PrimitiveModel")
+            {
+                if(!primitive) throw std::runtime_error("キャラクターの基本形状は cube または sphere です");
+            }
+            else if(renderer != "TextureModel" && renderer != "NormalMapModel")
+            {
+                throw std::runtime_error("未対応の modelType です: " + renderer);
+            }
+            d.type = utf8ToWide(renderer);
+        }
+        for(const char* keyName : {"id", "control", "player", "modelType"}) character.erase(keyName);
+        d.roughness = 0.36f;
+        parseObject(character, d);
+    }
 }
 
 //-------------------------------------------------------------------
 // 型の登録
+void SceneBuilder::registerCharacter()
+{
+    registerFactory(L"Character", true, [](const SceneObjectDesc& desc) -> BaseObject*
+    {
+        auto* character = ObjectManager::createObject<SkinnedModel>();
+        if(!character->loadCharacter(desc.shader))
+        {
+            character->deleteObject();
+            return nullptr;
+        }
+        character->setMaterial(desc.baseColor, desc.roughness, desc.metallic);
+        character->setEffects(desc.effects);
+        character->setCameraIgnore(desc.cameraIgnore);
+        return applyDesc(character, desc);
+    });
+}
+
 void SceneBuilder::registerLight(const WString& typeName, LightType type)
 {
     registerFactory(typeName, false, [](const SceneObjectDesc& desc) -> BaseObject*
@@ -271,6 +385,8 @@ void SceneBuilder::parse(const std::string& jsonText, std::vector<SceneObjectDes
         throw std::runtime_error("ルートに \"objects\" の配列が必要です");
     }
 
+    bool hasPlayer = false;
+    std::unordered_set<WString> characterIds;
     UINT lightCount = 0;
     const json& objects = root["objects"];
     for(size_t i = 0; i < objects.size(); ++i)
@@ -285,7 +401,12 @@ void SceneBuilder::parse(const std::string& jsonText, std::vector<SceneObjectDes
 
             const std::string typeName = object["type"].get<std::string>();
             SceneObjectDesc d;
-            d.type = utf8ToWide(typeName);
+            d.type = typeName == "SkinnedModel" ? L"Character" : utf8ToWide(typeName);
+            if(d.type == L"Character")
+            {
+                parseCharacter(object, d, characterIds, hasPlayer);
+            }
+
             auto factory = mFactories.find(d.type);
             if(factory == mFactories.end())
             {
@@ -300,7 +421,7 @@ void SceneBuilder::parse(const std::string& jsonText, std::vector<SceneObjectDes
                 }
                 d.light.emplace(parseLight(object, *factory->second.lightType));
             }
-            else
+            else if(!d.character)
             {
                 if(factory->second.isCamera) d.camera.emplace();
                 parseObject(object, d);
@@ -327,6 +448,36 @@ void SceneBuilder::parse(const std::string& jsonText, std::vector<SceneObjectDes
 
 //-------------------------------------------------------------------
 // 読み込み
+bool SceneBuilder::loadStartup(StartupSettings& settings)
+{
+    try
+    {
+        constexpr auto layout = L"Data/Json/Layout.json";
+        if(settings.scene.empty())
+        {
+            std::ifstream file(std::filesystem::path(layout), std::ios::binary);
+            if(!file) throw std::runtime_error("Layout.json が開けません");
+            std::stringstream text;
+            text << file.rdbuf();
+            const json root = json::parse(text.str(), nullptr, true, true);
+            settings.scene = root.value("scene", std::string("layout"));
+            settings.character = root.value("character", false);
+            if(root.contains("characterShader")) settings.characterShader = shaderPath(root.at("characterShader"));
+            if(settings.scene == "layout") return loadFromText(text.str());
+        }
+        if(settings.scene == "layout") return load(layout);
+        if(settings.scene == "city") return load(L"Data/Json/FogCity.json");
+        if(settings.scene == "effects") return load(L"Data/Json/Effects.json");
+        if(settings.scene == "primitives") return load(L"Data/Json/Primitives.json");
+        throw std::runtime_error("scene は layout, city, effects, primitives から選んでください");
+    }
+    catch(const std::exception& e)
+    {
+        DEBUGBREAK(Utility::toDebugText(e.what()).c_str());
+        return false;
+    }
+}
+
 bool SceneBuilder::load(const WString& jsonPath)
 {
     std::ifstream ifs(std::filesystem::path(jsonPath), std::ios::binary);
@@ -362,6 +513,10 @@ bool SceneBuilder::loadFromText(const std::string& jsonText)
                 throw std::runtime_error("objects[" + std::to_string(i) + "]: オブジェクトの生成に失敗しました(モデルやシェーダーの読み込みに失敗した可能性があります)");
             }
             created.push_back(obj);
+            if(descs[i].character)
+            {
+                static_cast<Model*>(obj)->attachCharacter(*descs[i].character);
+            }
         }
     }
     catch(const std::exception& e)
