@@ -1,13 +1,12 @@
-﻿#include "FrameOverlay.h"
+﻿#include "../Common.h"
 #include "../Device.h"
-#include "../Scene/Camera.h"
-#include <algorithm>
+#include "../Scene.h"
 
-#pragma comment(lib, "d2d1.lib")
-#pragma comment(lib, "dwrite.lib")
+#include "../Display.h"
 
-using namespace Ark::Display;
-
+// -------------------------------------------------------------------
+// 画面表示用のブラシとフォントの作成
+// -------------------------------------------------------------------
 bool FrameOverlay::setup(IDXGISwapChain* swapChain)
 {
     ComPtr<IDXGISurface> surface;
@@ -22,6 +21,7 @@ bool FrameOverlay::setup(IDXGISwapChain* swapChain)
     {
         return false;
     }
+
     mContext->SetUnitMode(D2D1_UNIT_MODE_PIXELS);
     mContext->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
     mFormat->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
@@ -31,8 +31,8 @@ bool FrameOverlay::setup(IDXGISwapChain* swapChain)
 namespace
 {
     constexpr UINT TEXT_COLOR = 0xff9933;
-    constexpr float LEFT = 14, RIGHT = 370, TOP = 88, HEADER = 38, ROW = 36;
-    constexpr float TRACK = LEFT + 125, WIDTH = 140;
+    constexpr float LEFT      = 14, RIGHT = 370, TOP = 88, HEADER = 38, ROW = 36;
+    constexpr float TRACK     = LEFT + 125, WIDTH = 140;
     struct Slider
     {
         const wchar_t* label;
@@ -53,56 +53,81 @@ namespace
     constexpr float BOTTOM = TOP + HEADER + ROW * (3 + std::size(SLIDERS));
 }
 
+// -------------------------------------------------------------------
+// 設定パネルの入力処理
+// -------------------------------------------------------------------
 bool FrameOverlay::update(RenderSettings& settings, Scene::Camera* camera, bool bloomReady, bool ssrReady)
 {
     if(!mFormat || !camera) return false;
-    if(Input::isKeyTrigger(VK_F1)) mOpen = !mOpen;
-    const bool click = Input::isMouseTrigger(MouseButton::eLeft);
-    const auto mouse = click ? Input::getLeftClickPosition() : Input::getMousePosition();
-    const bool inside = mouse.x >= LEFT && mouse.x < RIGHT && mouse.y >= TOP &&
+
+    // F1でパネルと飛行時のデバッグ表示を切り替える
+    const bool locked = Input::isFlightMouseLocked();
+    if(Input::isKeyTrigger(VK_F1))
+    {
+        if(locked) mFlightDebug = !mFlightDebug;
+        else mOpen = !mOpen;
+    }
+
+    // クリック位置の取得
+    const bool click  = !locked && Input::isMouseTrigger(MouseButton::eLeft);
+    const auto mouse  = click ? Input::getLeftClickPosition() : Input::getMousePosition();
+    const bool inside = !locked && mouse.x >= LEFT && mouse.x < RIGHT && mouse.y >= TOP &&
         mouse.y < (mOpen ? BOTTOM : TOP + HEADER);
-    if(click || !Input::isMouseDown(MouseButton::eLeft) || !mOpen) mDrag = -1;
+
+    if(locked || click || !Input::isMouseDown(MouseButton::eLeft) || !mOpen) mDrag = -1;
     if(click && inside && mouse.y < TOP + HEADER)
     {
         mOpen = !mOpen;
         mDrag = -1;
     }
+
     if(!mOpen) return inside;
 
     mAvailable[0] = bloomReady;
     mAvailable[1] = true;
     mAvailable[2] = ssrReady;
+
+    // 上3行はON/OFF、4行目以降はスライダー
     if(click && inside && mouse.y >= TOP + HEADER)
     {
-        int row = static_cast<int>((mouse.y - TOP - HEADER) / ROW);
+        int row          = static_cast<int>((mouse.y - TOP - HEADER) / ROW);
         bool* switches[] = {&settings.bloom, &settings.culling, &settings.ssr};
+
         if(row < 3)
         {
             if(mAvailable[row]) *switches[row] = !*switches[row];
         }
+
         else if(mouse.x >= TRACK - 6 && mouse.x <= TRACK + WIDTH + 6)
         {
             mDrag = row - 3;
         }
     }
 
-    auto view = camera->getSettings();
-    float farZ = camera->getFarZ();
-    float* values[] = {&view.skyTint.x, &view.skyTint.y, &view.skyTint.z, &view.skyBrightness,
+    // スライダーと設定値の対応
+    Scene::CameraSettings view = camera->getSettings();
+    float farZ                 = camera->getFarZ();
+    float* values[]            = {&view.skyTint.x, &view.skyTint.y, &view.skyTint.z, &view.skyBrightness,
         &view.fogDensity, &view.fogStart, &farZ};
     static_assert(std::size(values) == std::size(SLIDERS));
+
+    // ドラッグ位置から設定値を計算
     if(mDrag >= 0)
     {
         const Slider& slider = SLIDERS[mDrag];
-        const float t = std::clamp((mouse.x - TRACK) / WIDTH, 0.0f, 1.0f);
+        const float t        = std::clamp((mouse.x - TRACK) / WIDTH, 0.0f, 1.0f);
         *values[mDrag] = slider.low + (slider.high - slider.low) * t;
         camera->setSettings(view);
         camera->setFarZ(farZ);
     }
+
     for(size_t i = 0; i < std::size(values); ++i) mValues[i] = *values[i];
     return inside;
 }
 
+// -------------------------------------------------------------------
+// 設定パネルの描画
+// -------------------------------------------------------------------
 void FrameOverlay::drawPanel(const RenderSettings& settings)
 {
     auto fill = [&](float x, float y, float w, float h, UINT color, float radius)
@@ -123,8 +148,9 @@ void FrameOverlay::drawPanel(const RenderSettings& settings)
     if(!mOpen) return;
 
     const wchar_t* names[] = {L"F2   Bloom", L"F3   Culling", L"F4   SSR"};
-    const bool enabled[] = {settings.bloom, settings.culling, settings.ssr};
-    float y = TOP + HEADER + ROW / 2;
+    const bool enabled[]   = {settings.bloom, settings.culling, settings.ssr};
+    float y                = TOP + HEADER + ROW / 2;
+
     for(int i = 0; i < 3; ++i, y += ROW)
     {
         label(27, y, names[i]);
@@ -132,11 +158,12 @@ void FrameOverlay::drawPanel(const RenderSettings& settings)
         fill(308, y - 9, 40, 18, enabled[i] ? accent : 0x425469, 9);
         fill(enabled[i] ? 332.0f : 311.0f, y - 6, 12, 12, 0x08121e, 6);
     }
+
     fill(27, y - ROW / 2, 321, 1, 0x304357, 0);
     for(int i = 0; i < std::size(SLIDERS); ++i, y += ROW)
     {
         const auto& slider = SLIDERS[i];
-        const float t = std::clamp((mValues[i] - slider.low) / (slider.high - slider.low), 0.0f, 1.0f);
+        const float t      = std::clamp((mValues[i] - slider.low) / (slider.high - slider.low), 0.0f, 1.0f);
         label(27, y, slider.label);
         fill(TRACK, y - 2, WIDTH, 4, 0x425469, 2);
         fill(TRACK, y - 2, WIDTH * t, 4, accent, 2);
@@ -147,10 +174,215 @@ void FrameOverlay::drawPanel(const RenderSettings& settings)
     }
 }
 
-void FrameOverlay::draw(float fps, uint64_t triangles, const XMFLOAT3& position, const RenderSettings& settings)
+// -------------------------------------------------------------------
+// 敵機の位置と距離の表示
+// -------------------------------------------------------------------
+void FrameOverlay::drawTargets(const Scene::Camera& camera, D2D1_POINT_2F center, float radius)
+{
+    const auto projection     = camera.getProjectionMatrix();
+    const auto viewProjection = camera.getViewMatrix() * projection;
+
+    for(const auto* model : Scene::ObjectManager::getModels())
+    {
+        const auto* enemy = model->getCharacter();
+        if(!enemy || !enemy->isEnemy() || model->getDeleteFlag() || !model->getProcessFlag()) continue;
+
+        // 背面でも左右が反転しないよう、透視除算前の座標から方向を求める
+        auto position = enemy->feet();
+        position.y += enemy->focusHeight();
+        const auto world = XMLoadFloat3(&position);
+        XMFLOAT4 clip;
+        XMStoreFloat4(&clip, XMVector3Transform(world, viewProjection));
+        const float sx     = center.x * clip.x;
+        const float sy     = -center.y * clip.y;
+        const float length = std::hypot(sx, sy);
+
+        if(clip.w <= 0 || clip.z < 0 || clip.z > clip.w || length > radius * clip.w)
+        {
+            // 捕捉円の外は方向のみを表示し、カメラ背後の敵は二重矢印で区別する
+            const float ux  = length > 0.001f ? sx / length : 0.0f;
+            const float uy  = length > 0.001f ? sy / length : 1.0f;
+            const int count = clip.w <= 0 ? 2 : 1;
+
+            for(int i = 0; i < count; ++i)
+            {
+                const float r           = radius + 26.0f + i * 9.0f;
+                const D2D1_POINT_2F tip = {center.x + ux * r, center.y + uy * r};
+
+                for(int pass = 0; pass < 2; ++pass)
+                {
+                    mBrush->SetColor(pass ? D2D1::ColorF(0xffcb50) : D2D1::ColorF(0x130b02, 0.9f));
+                    for(float side : {-1.0f, 1.0f})
+                    {
+                        const D2D1_POINT_2F end = {tip.x - 9 * ux - side * 8 * uy, tip.y - 9 * uy + side * 8 * ux};
+                        mContext->DrawLine(tip, end, mBrush.Get(), pass ? 3.0f : 5.0f);
+                    }
+                }
+            }
+            continue;
+        }
+
+        // 画面座標への変換
+        const float dx = sx / clip.w;
+        const float dy = sy / clip.w;
+
+        const float x      = center.x + dx;
+        const float y      = center.y + dy;
+        const float half   = std::clamp(center.y * XMVectorGetY(projection.r[1]) / clip.w, 25.0f, 90.0f);
+        const float height = half * 0.48f;
+
+        for(int pass = 0; pass < 2; ++pass)
+        {
+            mBrush->SetColor(pass ? D2D1::ColorF(0xff373d) : D2D1::ColorF(0x200007, 0.9f));
+            const float weight = pass ? 2.5f : 5.0f;
+
+            for(float side : {-1.0f, 1.0f})
+            {
+                const float edge = x + half * side;
+                mContext->DrawLine({edge, y - height}, {edge, y + height}, mBrush.Get(), weight);
+
+                for(float end : {y - height, y + height})
+                {
+                    mContext->DrawLine({edge, end}, {edge - side * 10, end}, mBrush.Get(), weight);
+                }
+            }
+        }
+
+        // 目標までの距離表示
+        wchar_t range[32];
+        const float distance = XMVectorGetX(XMVector3Length(world - XMLoadFloat3(&camera.getPosition())));
+        swprintf_s(range, L"%.1f", distance);
+        const float labelY = dy >= 0 ? y + height + 5 : y - height - 26;
+        const float labelX = x - 4.7f * wcslen(range);
+
+        mBrush->SetColor(D2D1::ColorF(0x210609, 0.84f));
+        mContext->FillRectangle({labelX - 6, labelY, x + (x - labelX) + 6, labelY + 21}, mBrush.Get());
+        mBrush->SetColor(D2D1::ColorF(0xff7373));
+        mContext->DrawText(range, static_cast<UINT32>(wcslen(range)), mFormat.Get(),
+            D2D1::RectF(labelX, labelY, x + 60, labelY + 24), mBrush.Get());
+    }
+}
+
+// -------------------------------------------------------------------
+// 飛行時の計器表示
+// -------------------------------------------------------------------
+void FrameOverlay::drawFlightHud(const Scene::Character& player, const Scene::Camera& camera)
+{
+    const auto size   = mContext->GetSize();
+    const auto center = D2D1::Point2F(size.width * 0.5f, size.height * 0.5f);
+
+    // 中央の捕捉範囲を細い目盛りと四方の基準線で示す
+    const float radius = (std::min)(size.width, size.height) * 0.18f;
+    mBrush->SetColor(D2D1::ColorF(0xd6f5ff, 0.32f));
+    mContext->DrawEllipse(D2D1::Ellipse(center, radius, radius), mBrush.Get(), 1.0f);
+
+    for(int i = 0; i < 72; ++i)
+    {
+        const float angle = XM_2PI * i / 72;
+        const float x     = std::cos(angle), y = std::sin(angle);
+        const bool major  = i % 18 == 0;
+        const float inner = radius - (major ? 13 : i % 3 == 0 ? 7 : 3);
+        const float outer = radius + (major ? 9 : 0);
+        mBrush->SetColor(D2D1::ColorF(0xe3fbff, major ? 1.0f : 0.65f));
+        mContext->DrawLine({center.x + x * inner, center.y + y * inner},
+            {center.x + x * outer, center.y + y * outer}, mBrush.Get(), major ? 2.0f : 1.0f);
+    }
+
+    // 明るい背景や着弾の閃光に重なっても照準が見えるように縁取る
+    const auto ring = D2D1::Ellipse(center, 17.0f, 17.0f);
+    mBrush->SetColor(D2D1::ColorF(0x020914, 0.75f));
+    mContext->DrawEllipse(ring, mBrush.Get(), 4.0f);
+    mContext->FillEllipse(D2D1::Ellipse(center, 3.5f, 3.5f), mBrush.Get());
+    mBrush->SetColor(D2D1::ColorF(0xffffff));
+    mContext->DrawEllipse(ring, mBrush.Get(), 1.75f);
+    mContext->FillEllipse(D2D1::Ellipse(center, 2.25f, 2.25f), mBrush.Get());
+
+    drawTargets(camera, center, radius);
+
+    // 視線の水平角に合わせて方位目盛りを流す
+    const auto forward  = camera.getForward();
+    const float heading = XMConvertToDegrees(std::atan2(forward.x, forward.z));
+    const int degree    = static_cast<int>(std::round(heading));
+
+    // 方位目盛りの描画(5度間隔)
+    for(int mark = degree - 30; mark <= degree + 30; ++mark)
+    {
+        if(mark % 5) continue;
+
+        const float x = center.x + (mark - heading) * 6;
+        if(std::abs(x - center.x) < 31) continue;
+
+        mBrush->SetColor(D2D1::ColorF(0xdcf8ff, 0.8f));
+        mContext->DrawLine({x, 32}, {x, mark % 15 == 0 ? 44.0f : 38.0f}, mBrush.Get());
+    }
+
+    wchar_t bearing[8];
+    swprintf_s(bearing, L"%03d", (degree + 360) % 360);
+    mBrush->SetColor(D2D1::ColorF(0x07111c, 0.8f));
+    mContext->FillRectangle({center.x - 25, 22, center.x + 25, 49}, mBrush.Get());
+    mBrush->SetColor(D2D1::ColorF(0xdafaff));
+    mContext->DrawText(bearing, 3, mFormat.Get(), D2D1::RectF(center.x - 14, 25, center.x + 24, 49), mBrush.Get());
+    mContext->DrawLine({center.x - 25, 49}, {center.x + 25, 49}, mBrush.Get(), 2);
+
+    const float reload     = player.reloadSeconds();
+    const float width      = (std::min)(292.0f, center.x - 30.0f);
+    const float bottom     = size.height - 20.0f;
+    const float top        = bottom - 68.0f;
+    const UINT accent      = reload > 0 ? 0xffb450 : 0xbceffd;
+    constexpr int capacity = Scene::Character::ROUNDS_PER_WING;
+    const auto drawWing    = [&](float left, const wchar_t* name, int rounds)
+    {
+        const float right = left + width;
+        mBrush->SetColor(D2D1::ColorF(0x07111c, 0.72f));
+        mContext->FillRectangle({left, top, right, bottom}, mBrush.Get());
+        mBrush->SetColor(D2D1::ColorF(accent, 0.8f));
+        mContext->DrawLine({left, top}, {right, top}, mBrush.Get());
+        const float edge = left < center.x ? right : left;
+        mContext->DrawLine({edge, top}, {edge, top + 20}, mBrush.Get(), 3);
+
+        const auto text = [&](float x, float y, const wchar_t* label, UINT color)
+        {
+            mBrush->SetColor(D2D1::ColorF(color));
+            mContext->DrawText(label, static_cast<UINT32>(wcslen(label)), mFormat.Get(),
+                D2D1::RectF(x, y, right, y + 24), mBrush.Get());
+        };
+        text(left + 14, top + 10, name, accent);
+        wchar_t count[24];
+        swprintf_s(count, L"%02d / %02d", rounds, capacity);
+        text(right - 82, top + 10, count, 0xffffff);
+
+        // 1 目盛りを 1 発に対応させ、左右の翼の残弾を個別に表示する
+        const float step = (width - 28.0f) / capacity;
+
+        for(int i = 0; i < capacity; ++i)
+        {
+            const float x = left + 14 + i * step;
+            mBrush->SetColor(D2D1::ColorF(i < rounds ? accent : 0x30475c));
+            mContext->FillRectangle(D2D1::RectF(x, top + 40, x + step - (i % 5 == 4 ? 2 : 0.8f), top + 51), mBrush.Get());
+        }
+
+        if(reload > 0)
+        {
+            wchar_t timer[24];
+            swprintf_s(timer, L"RELOAD  %.1f s", std::ceil(reload * 10.0f) / 10.0f);
+            mBrush->SetColor(D2D1::ColorF(0x061423, 0.9f));
+            mContext->FillRectangle(D2D1::RectF(left, top - 28, left + 156, top), mBrush.Get());
+            text(left + 14, top - 25, timer, accent);
+        }
+    };
+    drawWing(20, L"L  /  LASER MG", player.leftAmmo());
+    drawWing(size.width - width - 20, L"R  /  LASER MG", player.rightAmmo());
+}
+
+// -------------------------------------------------------------------
+// 画面情報の描画
+// -------------------------------------------------------------------
+void FrameOverlay::draw(float fps, uint64_t triangles, const Scene::Camera& view, const RenderSettings& settings, const Scene::Character* player)
 {
     if(!mFormat) return;
-    wchar_t rate[32] = L"--";
+
+    const auto& position = view.getPosition();
+    wchar_t rate[32]     = L"--";
     if(fps > 0.0f) swprintf_s(rate, L"%.1f", fps);
     wchar_t stats[128];
     swprintf_s(stats, L"FPS  %ls    POLYGONS  %llu", rate, triangles);
@@ -160,14 +392,20 @@ void FrameOverlay::draw(float fps, uint64_t triangles, const XMFLOAT3& position,
     // 等幅フォントに合わせ、座標の桁数が増えても背景を広げる
     const float right = 40.0f + 9.5f * static_cast<float>((std::max)(wcslen(stats), wcslen(camera)));
     mContext->BeginDraw();
-    mBrush->SetColor(D2D1::ColorF(0x08121e, 0.82f));
-    mContext->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(14, 14, right, 78), 6, 6), mBrush.Get());
-    mBrush->SetColor(D2D1::ColorF(TEXT_COLOR));
-    mContext->DrawText(stats, static_cast<UINT32>(wcslen(stats)), mFormat.Get(),
-        D2D1::RectF(27, 22, right, 46), mBrush.Get());
-    mContext->DrawText(camera, static_cast<UINT32>(wcslen(camera)), mFormat.Get(),
-        D2D1::RectF(27, 46, right, 74), mBrush.Get());
-    drawPanel(settings);
+    if(player && player->isFlightTarget()) drawFlightHud(*player, view);
+
+    if(!Input::isFlightMouseLocked() || mFlightDebug)
+    {
+        mBrush->SetColor(D2D1::ColorF(0x08121e, 0.82f));
+        mContext->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(14, 14, right, 78), 6, 6), mBrush.Get());
+        mBrush->SetColor(D2D1::ColorF(TEXT_COLOR));
+        mContext->DrawText(stats, static_cast<UINT32>(wcslen(stats)), mFormat.Get(),
+            D2D1::RectF(27, 22, right, 46), mBrush.Get());
+        mContext->DrawText(camera, static_cast<UINT32>(wcslen(camera)), mFormat.Get(),
+            D2D1::RectF(27, 46, right, 74), mBrush.Get());
+        drawPanel(settings);
+    }
+
     if(FAILED(mContext->EndDraw()))
     {
         DUMP(L"計測値の描画に失敗しました");

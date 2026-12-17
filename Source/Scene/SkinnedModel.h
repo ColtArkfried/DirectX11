@@ -52,11 +52,13 @@ namespace Ark::Scene
 
         static constexpr size_t MAX_BONES = 96;
         bool loadClip(Clip& clip, const String& path);
+
         std::vector<Joint> mJoints;
         std::vector<XMMATRIX> mOffsets; // バインド姿勢の逆行列
         std::array<Clip, static_cast<size_t>(Motion::Count)> mClips;
+
         Motion mMotion = Motion::Idle;
-        float mTime = 0.0f;
-        float mBlend = 1.0f;
+        float mTime    = 0.0f;
+        float mBlend   = 1.0f;
     };
 }

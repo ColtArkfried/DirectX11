@@ -254,15 +254,16 @@ float3 calculateLighting(Material m, float3 position, float3 normal, float3 v, f
 
 
 // 懐中電灯で照らした後、カメラからの距離に応じて霧を合成する
-SurfaceOutput shadeSurface(float3 albedo, float3 position, float3 normal, float2 pixel)
+SurfaceOutput shadeSurface(float3 albedo, float3 position, float3 normal, float2 pixel, float3 properties)
 {
     float ao = 1.0f;
     if(gUseAO != 0) ao = ambientVisibility(pixel, position, normal);
+    ao *= properties.z;
     albedo *= baseColor.rgb;
     Material m;
-    m.diffuse = albedo * (1 - surface.y);
-    m.f0 = lerp(0.04f, albedo, surface.y);
-    m.roughness = max(surface.x, 0.06f);
+    m.diffuse = albedo * (1 - properties.y);
+    m.f0 = lerp(0.04f, albedo, properties.y);
+    m.roughness = max(properties.x, 0.06f);
     float3 v = normalize(gEye - position);
     float3 specular;
     float3 lighting = calculateLighting(m, position, normal, v, ao, specular);
@@ -300,4 +301,25 @@ SurfaceOutput shadeSurface(float3 albedo, float3 position, float3 normal, float2
     output.normalRoughness = float4(mul(normal, (float3x3)gView), m.roughness);
     output.specularWeight = float4(specular * (ao * transmission), 1);
     return output;
+}
+
+SurfaceOutput shadeSurface(float3 albedo, float3 position, float3 normal, float2 pixel)
+{
+    return shadeSurface(albedo, position, normal, pixel, float3(surface.xy, 1));
+}
+
+Texture2D<float4> gMaterialMask : register(t13);
+
+SurfaceOutput shadeTexturedSurface(float3 albedo, float3 position, float3 normal, float2 pixel, float2 uv)
+{
+    // 未設定のスロットは幅が 0 になる。マスクなしでは従来の材質値を使う
+    uint width, height;
+    gMaterialMask.GetDimensions(width, height);
+    float3 properties = float3(surface.xy, 1);
+    if(width > 0)
+    {
+        float4 mask = gMaterialMask.Sample(gSampler, uv);
+        properties = float3(1 - mask.a, mask.r, mask.g);
+    }
+    return shadeSurface(albedo, position, normal, pixel, properties);
 }

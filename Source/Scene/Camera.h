@@ -14,15 +14,21 @@ namespace Ark
         // カメラごとの視界設定。距離や速度が0の機能は無効
         struct CameraSettings
         {
-            XMFLOAT3 fogColor = {0.2f, 0.2f, 0.2f};
-            XMFLOAT3 skyTint = {1, 1, 1};
+            XMFLOAT3 fogColor   = {0.2f, 0.2f, 0.2f};
+            XMFLOAT3 skyTint    = {1, 1, 1};
             float skyBrightness = 1.0f;
 
+            // -------------------------------------------------------------------
+            // 空の描画色を取得
+            // -------------------------------------------------------------------
             XMFLOAT3 skyColor() const
             {
                 return {skyTint.x * skyBrightness, skyTint.y * skyBrightness, skyTint.z * skyBrightness};
             }
 
+            // -------------------------------------------------------------------
+            // 背景色の取得
+            // -------------------------------------------------------------------
             XMFLOAT3 backgroundColor() const
             {
                 const auto tint = skyColor();
@@ -30,11 +36,12 @@ namespace Ark
                 return {base.x * tint.x, base.y * tint.y, base.z * tint.z};
             }
 
-            float fogStart = 0.0f;
-            float fogDensity = 0.0f;
-            float flashlightRange = 0.0f;
+            float fogStart            = 0.0f;
+            float fogDensity          = 0.0f;
+            bool shadows              = true; // 平行光源と懐中電灯の影を描画する
+            float flashlightRange     = 0.0f;
             float flashlightIntensity = 3.0f;
-            float walkSpeed = 0.0f; // 1秒あたりの水平移動距離
+            float walkSpeed           = 0.0f; // 1秒あたりの水平移動距離
         };
 
         // -------------------------------------------------------------------
@@ -51,6 +58,10 @@ namespace Ark
             virtual void cleanup(void) override;
 
             float getFarZ() const { return mFarZ; }
+
+            // -------------------------------------------------------------------
+            // 遠方クリップ面の設定
+            // -------------------------------------------------------------------
             void setFarZ(float distance)
             {
                 if(distance <= mNearZ || distance == mFarZ) return;
@@ -61,15 +72,23 @@ namespace Ark
             void setSettings(const CameraSettings& settings) { mSettings = settings; }
             const CameraSettings& getSettings(void) const { return mSettings; }
             bool isFlashlightOn(void) const { return mFlashlightOn && mSettings.flashlightRange > 0.0f; }
+
+            // -------------------------------------------------------------------
+            // 懐中電灯の位置と向きの設定
+            // -------------------------------------------------------------------
             void setFlashlightPose(const XMFLOAT3& origin, const XMFLOAT3& direction)
             {
-                mLampOrigin = origin;
+                mLampOrigin    = origin;
                 mLampDirection = direction;
             }
+
+            // -------------------------------------------------------------------
+            // 懐中電灯の位置と向きの取得
+            // -------------------------------------------------------------------
             bool getFlashlightPose(XMFLOAT3& origin, XMFLOAT3& direction) const
             {
                 if(!mTargetObject) return false;
-                origin = mLampOrigin;
+                origin    = mLampOrigin;
                 direction = mLampDirection;
                 return true;
             }
@@ -83,11 +102,22 @@ namespace Ark
             void setMove(float vx, float vy, float vz) { mMove.x = vx; mMove.y = vy; mMove.z = vz; }
             const XMFLOAT3& getMove(void) const { return mMove; }
 
+            // -------------------------------------------------------------------
             // 追従ターゲットの設定
+            // -------------------------------------------------------------------
             void setTarget(const BaseObject* target, float height = 0.0f)
             {
+                setTarget(target, XMFLOAT3(0, height, 0));
+                mUp = {0, 1, 0};
+            }
+
+            // -------------------------------------------------------------------
+            // 追従対象の設定
+            // -------------------------------------------------------------------
+            void setTarget(const BaseObject* target, const XMFLOAT3& offset)
+            {
                 mTargetObject = target;
-                mTargetHeight = height;
+                mTargetOffset = offset;
             }
 
             // カメラの各種パラメータ設定
@@ -114,14 +144,16 @@ namespace Ark
             void updateTrackingCamera(void);
 
             CameraSettings mSettings;
-            XMFLOAT3 mLampOrigin = {}; // 追従中のライト位置
+
+            XMFLOAT3 mLampOrigin    = {};        // 追従中のライト位置
             XMFLOAT3 mLampDirection = {0, 0, 1}; // 追従中の照射方向
-            bool mFlashlightOn = true;
+            bool mFlashlightOn      = true;
+
             std::chrono::steady_clock::time_point mLastMoveTime;
 
             // 追従対象のオブジェクト
             const BaseObject* mTargetObject;
-            float mTargetHeight = 0.0f; // 追従対象の原点から注視点までの高さ
+            XMFLOAT3 mTargetOffset = {}; // 追従対象の原点から注視点までの変位
 
             // カメラの姿勢情報
             XMFLOAT3 mLookAt; // 注視点
@@ -135,14 +167,11 @@ namespace Ark
             XMMATRIX mViewMatrix;
             XMMATRIX mProjectionMatrix;
 
-
             // プロジェクション用パラメータ
             float mFovAngleY;
             float mAspectRatio;
             float mNearZ;
             float mFarZ;
-
-
         };
     }
 }

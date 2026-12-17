@@ -29,9 +29,9 @@ namespace Ark::Scene
         // ピクセルシェーダーの定数バッファ番号に対応
         enum class Pass : UINT
         {
-            Wide = 3,
+            Wide       = 3,
             Flashlight = 4,
-            Near = 5
+            Near       = 5
         };
 
         void renderLight(const RenderContext& rc, const std::vector<Model*>& models,
@@ -40,8 +40,9 @@ namespace Ark::Scene
         bool setup(ID3D11Device* device, bool flashlight);
 
         DepthMap mMap;
-        ComPtr<ID3D11SamplerState> mSampler;
+
         ComPtr<ID3D11RasterizerState> mRasterizer;
+
         ComPtr<ID3D11Buffer> mBuffer;
     };
 }

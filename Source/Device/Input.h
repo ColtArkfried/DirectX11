@@ -35,6 +35,11 @@ namespace Ark
             // 毎フレームの最初に呼ぶ（前フレーム状態の更新と移動量の計算）
             static void update();
 
+            // 飛行中は Alt で操縦とカーソル操作を切り替える
+            static void enableFlightMouse(HWND window);
+            static bool isFlightMouseLocked();
+            static bool isCursorMode();
+
             // --- キーボード入力 ---
             // 押し続けられているか (VK_SPACE や 'W' など Windowsの仮想キーコードを指定)
             static bool isKeyDown(int vKey);
@@ -83,6 +88,7 @@ namespace Ark
             static XMFLOAT2 mMousePos;
             static XMFLOAT2 mPreviousMousePos;
             static XMFLOAT2 mMouseDelta;
+
             static float mMouseWheelDelta;
             static float mTempWheelDelta; // メッセージハンドラからの蓄積用
         };

@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "../Common.h"
+#include <optional>
 #include <random>
 #include <set>
 #include <vector>
@@ -9,16 +10,21 @@ namespace Ark::Scene
 {
     class Model;
 
+    enum class LaserSide { None, Player, Enemy };
+
     enum class EffectEvent
     {
         eSpawn,
         eContact,
+        eLaserHit,
+        ePlayerHit,
+        eEnemyHit,
         eDestroy
     };
 
     struct EffectSettings
     {
-        bool spawn = false;
+        bool spawn   = false;
         bool contact = false;
         bool destroy = false;
         float radius = 0.0f; // ワールド座標での判定半径。0 は判定対象外
@@ -34,6 +40,7 @@ namespace Ark::Scene
         float age;
         float lifetime;
         float gravity;
+        LaserSide laser = LaserSide::None; // 空間を直進して接触時に消える光弾
         int bouncesLeft = 0; // 残りの反発回数
     };
 
@@ -53,6 +60,8 @@ namespace Ark::Scene
         void track(Model* model);
         void forget(Model* model);
         void update(float seconds);
+        void setLaserHalfExtents(std::optional<XMFLOAT3> limits) { mLaserHalfExtents = limits; }
+        bool launchLaser(FXMVECTOR origin, FXMVECTOR forward, LaserSide side);
         void emit(EffectEvent event, const XMFLOAT3& position);
         const std::vector<Particle>& getParticles() const { return mParticles; }
 
@@ -65,10 +74,14 @@ namespace Ark::Scene
         };
 
         using Contact = std::pair<Model*, Model*>;
+
+        std::optional<XMFLOAT3> mLaserHalfExtents; // 原点から各軸の消滅境界までの距離
         std::vector<Entry> mEntries; // 描画のソートに依存しない登録順
         std::set<Contact> mContacts;
+
         std::vector<Particle> mParticles;
         std::vector<ContactFlash> mFlashes;
+
         std::mt19937 mRandom;
     };
 }

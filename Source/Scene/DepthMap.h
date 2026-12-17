@@ -18,8 +18,9 @@ namespace Ark::Scene
 
         bool setup(ID3D11Device* device, UINT width, UINT height);
 
-        UINT mWidth = 0;
+        UINT mWidth  = 0;
         UINT mHeight = 0;
+
         ComPtr<ID3D11DepthStencilView> mDepth;
         ComPtr<ID3D11ShaderResourceView> mView;
     };

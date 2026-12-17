@@ -15,6 +15,8 @@
 #include <map>
 #include <unordered_map>
 #include <new>
+#include <cmath>
+#include <algorithm>
 
 #ifndef VC_EXTRALEAN
 #define VC_EXTRALEAN
@@ -62,17 +64,19 @@ namespace Ark
 {
     namespace Utility
     {
+        // -------------------------------------------------------------------
         // 外部のメッセージはUTF-8を優先し、不正な場合はシステムのコードページで変換する
+        // -------------------------------------------------------------------
         inline WString toDebugText(const char* text)
         {
             if(!text || !*text) return {};
 
             UINT codePage = CP_UTF8;
-            int size = MultiByteToWideChar(codePage, MB_ERR_INVALID_CHARS, text, -1, nullptr, 0);
+            int size      = MultiByteToWideChar(codePage, MB_ERR_INVALID_CHARS, text, -1, nullptr, 0);
             if(size == 0)
             {
                 codePage = CP_ACP;
-                size = MultiByteToWideChar(codePage, 0, text, -1, nullptr, 0);
+                size     = MultiByteToWideChar(codePage, 0, text, -1, nullptr, 0);
             }
 
             if(size == 0) return L"(文字列の変換に失敗しました)";
@@ -82,7 +86,9 @@ namespace Ark
             return result;
         }
 
+        // -------------------------------------------------------------------
         // シェーダーのコンパイルエラーはリリース時も出力する
+        // -------------------------------------------------------------------
         inline void outputDebugText(const wchar_t* text)
         {
             OutputDebugString(text);

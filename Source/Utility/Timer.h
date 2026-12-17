@@ -17,15 +17,20 @@ namespace Ark
         public:
             Timer(void) = default;
 
+            // -------------------------------------------------------------------
             // 指定したミリ秒後にタイムアウトするようにタイマーを開始
+            // -------------------------------------------------------------------
             void start(double milliseconds)
             {
-                mStartTime = std::chrono::high_resolution_clock::now();
+                mStartTime      = std::chrono::high_resolution_clock::now();
                 mTargetDuration = std::chrono::duration<double, std::milli>(milliseconds);
+
                 mIsRunning = true;
             }
 
+            // -------------------------------------------------------------------
             // 指定した時間が経過したかを判定
+            // -------------------------------------------------------------------
             bool isTimeUp() const
             {
                 if(!mIsRunning)
@@ -33,19 +38,23 @@ namespace Ark
                     return false;
                 }
 
-                auto now = std::chrono::high_resolution_clock::now();
+                auto now                                          = std::chrono::high_resolution_clock::now();
                 std::chrono::duration<double, std::milli> elapsed = now - mStartTime;
 
                 return elapsed >= mTargetDuration;
             }
 
+            // -------------------------------------------------------------------
             // タイマーの停止
+            // -------------------------------------------------------------------
             void stop()
             {
                 mIsRunning = false;
             }
 
+            // -------------------------------------------------------------------
             // タイマーが動作中かどうかの取得
+            // -------------------------------------------------------------------
             bool isRunning() const
             {
                 return mIsRunning;

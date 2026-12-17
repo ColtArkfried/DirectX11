@@ -71,7 +71,7 @@ namespace Ark
                 float pad;
             };
 
-            PARAMS mParams = {0.04f, 8.0f, 32.0f, 0.0f};
+            PARAMS mParams      = {0.04f, 8.0f, 32.0f, 0.0f};
             bool   mParamsDirty = true; // 値が変わった時だけ GPU へ転送する
 
             ComPtr<ID3D11Buffer> mParamBuffer;

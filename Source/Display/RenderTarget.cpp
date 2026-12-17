@@ -1,11 +1,10 @@
-﻿#include "RenderTarget.h"
+﻿#include "../Display.h"
 
 #include <utility>
 
-using namespace Display;
-
 // -------------------------------------------------------------------
 // スワップチェーンのバックバッファを出力先にする
+// -------------------------------------------------------------------
 bool RenderTarget::setupBackBuffer(IDXGISwapChain* swapChain, UINT maxSamples)
 {
     ComPtr<ID3D11Texture2D> buffer;
@@ -30,6 +29,7 @@ bool RenderTarget::setup(ID3D11Texture2D* output, UINT maxSamples)
 
     D3D11_TEXTURE2D_DESC desc = {};
     output->GetDesc(&desc);
+
     if(desc.SampleDesc.Count != 1 || desc.ArraySize != 1 || !(desc.BindFlags & D3D11_BIND_RENDER_TARGET))
     {
         return false;
@@ -44,11 +44,12 @@ bool RenderTarget::setup(ID3D11Texture2D* output, UINT maxSamples)
         if(tryCreateViews(device.Get(), output, desc, count))
         {
             device->GetImmediateContext(mContext.ReleaseAndGetAddressOf());
-            mOutput = output;
-            mFormat = desc.Format;
+            mOutput      = output;
+            mFormat      = desc.Format;
             mSampleCount = count;
-            mViewport = {0.0f, 0.0f, static_cast<float>(desc.Width), static_cast<float>(desc.Height), 0.0f, 1.0f};
+            mViewport    = {0.0f, 0.0f, static_cast<float>(desc.Width), static_cast<float>(desc.Height), 0.0f, 1.0f};
             DUMP(L"MSAA: %ux", count);
+
             return true;
         }
     }
@@ -63,20 +64,22 @@ bool RenderTarget::tryCreateViews(ID3D11Device* device, ID3D11Texture2D* output,
     const D3D11_TEXTURE2D_DESC& outputDesc, UINT sampleCount)
 {
     D3D11_TEXTURE2D_DESC desc = {};
-    desc.Width = outputDesc.Width;
-    desc.Height = outputDesc.Height;
-    desc.MipLevels = 1;
-    desc.ArraySize = 1;
-    desc.SampleDesc.Count = sampleCount;
+    desc.Width              = outputDesc.Width;
+    desc.Height             = outputDesc.Height;
+    desc.MipLevels          = 1;
+    desc.ArraySize          = 1;
+    desc.SampleDesc.Count   = sampleCount;
     desc.SampleDesc.Quality = 0;
-    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.Usage              = D3D11_USAGE_DEFAULT;
 
     constexpr DXGI_FORMAT DEPTH_FORMAT = DXGI_FORMAT_D24_UNORM_S8_UINT;
     ComPtr<ID3D11Texture2D> color;
+
+    // カラーと深度のMSAA対応状況を確認
     if(sampleCount > 1)
     {
         UINT support = 0;
-        UINT levels = 0;
+        UINT levels  = 0;
         if(FAILED(device->CheckFormatSupport(outputDesc.Format, &support)) ||
            !(support & D3D11_FORMAT_SUPPORT_MULTISAMPLE_RESOLVE) ||
            FAILED(device->CheckMultisampleQualityLevels(outputDesc.Format, sampleCount, &levels)) || !levels ||
@@ -85,7 +88,7 @@ bool RenderTarget::tryCreateViews(ID3D11Device* device, ID3D11Texture2D* output,
             return false;
         }
 
-        desc.Format = outputDesc.Format;
+        desc.Format    = outputDesc.Format;
         desc.BindFlags = D3D11_BIND_RENDER_TARGET;
         if(FAILED(device->CreateTexture2D(&desc, nullptr, color.GetAddressOf())))
         {
@@ -101,7 +104,7 @@ bool RenderTarget::tryCreateViews(ID3D11Device* device, ID3D11Texture2D* output,
         return false;
     }
 
-    desc.Format = DEPTH_FORMAT;
+    desc.Format    = DEPTH_FORMAT;
     desc.BindFlags = D3D11_BIND_DEPTH_STENCIL;
     ComPtr<ID3D11Texture2D> depth;
     ComPtr<ID3D11DepthStencilView> dsv;
@@ -112,7 +115,7 @@ bool RenderTarget::tryCreateViews(ID3D11Device* device, ID3D11Texture2D* output,
     }
 
     // 両方のビューが揃った時点で描画先を確定する
-    mMsaaTarget = std::move(color);
+    mMsaaTarget       = std::move(color);
     mRenderTargetView = std::move(rtv);
     mDepthStencilView = std::move(dsv);
     return true;
@@ -135,6 +138,7 @@ void RenderTarget::begin(const float (&clearColor)[4]) const
 // -------------------------------------------------------------------
 void RenderTarget::end(void) const
 {
+    // 描画先の解除とMSAAの解決
     mContext->OMSetRenderTargets(0, nullptr, nullptr);
     if(mMsaaTarget)
     {
@@ -142,6 +146,9 @@ void RenderTarget::end(void) const
     }
 }
 
+// -------------------------------------------------------------------
+// 描画先の解放
+// -------------------------------------------------------------------
 void RenderTarget::cleanup(void)
 {
     mDepthStencilView.Reset();
@@ -149,7 +156,7 @@ void RenderTarget::cleanup(void)
     mMsaaTarget.Reset();
     mOutput.Reset();
     mContext.Reset();
-    mViewport = {};
-    mFormat = DXGI_FORMAT_UNKNOWN;
+    mViewport    = {};
+    mFormat      = DXGI_FORMAT_UNKNOWN;
     mSampleCount = 0;
 }

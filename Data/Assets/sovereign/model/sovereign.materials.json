@@ -1,0 +1,8 @@
+{
+    "importYaw": 180,
+    "excludeMeshNodes": [
+        "Hull_Far1",
+        "Hull_Far2"
+    ],
+    "maskMap": "Sovereign_Mask.png"
+}

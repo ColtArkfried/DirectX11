@@ -1,5 +1,4 @@
-﻿#include "PathRegister.h"
-using namespace Utility;
+﻿#include "../Utility.h"
 
 //-------------------------------------------------------------------
 // // スタティックメンバー

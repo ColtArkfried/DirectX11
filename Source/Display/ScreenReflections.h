@@ -24,6 +24,7 @@ namespace Ark::Display
         Surface mNormal;     // カメラ空間の法線と粗さ
         Surface mSpecular;   // 環境反射の重みと被覆率
         Surface mResult;     // 反射合成後のHDR画像
+
         ComPtr<ID3D11PixelShader> mShader;
     };
 }

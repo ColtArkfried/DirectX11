@@ -105,7 +105,7 @@ SurfaceOutput PS_Main(PS_INPUT input)
         // tn.x * T + tn.y * B + tn.z * N
         N = normalize(mul(tn, float3x3(T, B, N)));
     }
-    SurfaceOutput output = shadeSurface(texColor.rgb, input.worldPosition, N, input.position.xy);
+    SurfaceOutput output = shadeTexturedSurface(texColor.rgb, input.worldPosition, N, input.position.xy, input.uv);
     output.color.a = texColor.a;
     return output;
 }

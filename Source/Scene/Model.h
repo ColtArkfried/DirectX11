@@ -54,12 +54,18 @@ namespace Ark
 
             const XMMATRIX& getWorldMatrix() const { return mWorldMatrix; }
 
+            // -------------------------------------------------------------------
+            // 材質の設定
+            // -------------------------------------------------------------------
             void setMaterial(XMFLOAT4 color, float roughness, float metallic)
             {
                 mBaseColor = color;
-                mSurface = {roughness, metallic, 0, 0};
+                mSurface   = {roughness, metallic, 0, 0};
             }
 
+            // -------------------------------------------------------------------
+            // キャラクターの設定
+            // -------------------------------------------------------------------
             void attachCharacter(const CharacterSettings& settings)
             {
                 mCharacter = std::make_unique<Character>(*this, settings);
@@ -83,14 +89,16 @@ namespace Ark
             // シェーダーと定数バッファをセットし、全メッシュを描画する
             void drawMeshes(const RenderContext& rc, bool depthOnly = false);
 
-            XMFLOAT4 mBaseColor = {1, 1, 1, 0}; // RGBとプリミティブの単色表示フラグ
-            XMFLOAT4 mSurface = {0.65f, 0, 0, 0}; // 粗さと金属度
+            XMFLOAT4 mBaseColor = {1, 1, 1, 0};     // RGBとプリミティブの単色表示フラグ
+            XMFLOAT4 mSurface   = {0.65f, 0, 0, 0}; // 粗さと金属度
+
             bool mCameraIgnore = false; // カメラの遮蔽判定から除外する
             EffectSettings mEffects;
-            bool mHasRotation = false; // 無回転時は座標変換を省略
-            XMMATRIX mRotationMatrix = XMMatrixIdentity(); // ローカルからワールドへの回転
+
+            bool mHasRotation         = false;              // 無回転時は座標変換を省略
+            XMMATRIX mRotationMatrix  = XMMatrixIdentity(); // ローカルからワールドへの回転
             XMMATRIX mInverseRotation = XMMatrixIdentity(); // 拡縮を含まない逆回転
-            XMFLOAT3 mScale = {1.0f, 1.0f, 1.0f};
+            XMFLOAT3 mScale           = {1.0f, 1.0f, 1.0f};
 
             // キャッシュ用ワールド行列
             XMMATRIX mWorldMatrix = XMMatrixIdentity();
@@ -105,6 +113,7 @@ namespace Ark
 
         private:
             std::unique_ptr<Character> mCharacter; // キャラクターとして配置したモデルだけが所有する
+
             XMFLOAT3 mRotation = {}; // 行列と同時に更新する回転角（ラジアン）
         };
     }

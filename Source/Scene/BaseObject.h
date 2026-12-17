@@ -31,7 +31,7 @@ namespace Ark
             ID3D11DeviceContext* pContext;
             XMMATRIX viewMatrix;
             XMMATRIX projectionMatrix;
-            XMFLOAT3 skyColor = {1, 1, 1};
+            XMFLOAT3 skyColor          = {1, 1, 1};
             mutable uint64_t triangles = 0; // この描画パスで送出した三角形の数
         };
 

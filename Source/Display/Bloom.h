@@ -26,14 +26,17 @@ namespace Ark::Display
         ComPtr<ID3D11RenderTargetView> mBackBuffer;
         ComPtr<ID3D11ShaderResourceView> mScene;
         Surface mBlur[2]; // 縦横のぼかしで交互に使用
+
         ComPtr<ID3D11VertexShader> mVertex;
         ComPtr<ID3D11PixelShader> mExtract;
         ComPtr<ID3D11PixelShader> mHorizontal;
         ComPtr<ID3D11PixelShader> mVertical;
         ComPtr<ID3D11PixelShader> mCombine;
         ComPtr<ID3D11PixelShader> mCopy;
+
         ComPtr<ID3D11SamplerState> mSampler;
-        D3D11_VIEWPORT mFull = {};
+
+        D3D11_VIEWPORT mFull  = {};
         D3D11_VIEWPORT mSmall = {};
     };
 }

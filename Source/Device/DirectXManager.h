@@ -45,6 +45,7 @@ namespace Ark
 
             static ComPtr<ID3D11Buffer> getConstantBuffer(void);
             static ComPtr<ID3D11SamplerState> getSamplerState(void);
+            static void bindSceneSamplers(ID3D11DeviceContext* context);
 
             static bool setWVPMatrices(const XMVECTOR& eye, const XMVECTOR& up, const float& fov = 75.0f, const float& nearZ = 0.1f, const float& farZ = 100.0f);
 
@@ -83,6 +84,7 @@ namespace Ark
             static ComPtr<ID3D11DeviceContext>    mContext;
             static ComPtr<IDXGISwapChain>         mSwapChain;
             static ComPtr<ID3D11SamplerState>     mSamplerState;
+            static ComPtr<ID3D11SamplerState>     mShadowSampler;
 
             static ComPtr<ID3D11Buffer>           mConstantBuffer;
 

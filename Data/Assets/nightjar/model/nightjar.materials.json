@@ -1,0 +1,14 @@
+{
+    "importYaw": 180,
+    "excludeMeshNodes": ["Hull_Col", "Hull_Far1"],
+    "matched": {
+        "detail": "Nightjar_Albedo.png",
+        "dark": "Nightjar_Albedo.png",
+        "lamp": "Nightjar_Albedo.png",
+        "hull": "Nightjar_Albedo.png",
+        "glass": "Nightjar_Albedo.png",
+        "flame": "Nightjar_Albedo.png",
+        "glow": "Nightjar_Albedo.png",
+        "DefaultMaterial": "Nightjar_Albedo.png"
+    }
+}

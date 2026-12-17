@@ -12,7 +12,7 @@ SurfaceOutput PS_Main(PS_INPUT input)
 {
     float4 texColor = gTexture.Sample(gSampler, input.uv);
     float3 N = normalize(input.normal);
-    SurfaceOutput output = shadeSurface(texColor.rgb, input.worldPosition, N, input.position.xy);
+    SurfaceOutput output = shadeTexturedSurface(texColor.rgb, input.worldPosition, N, input.position.xy, input.uv);
     output.color.a = texColor.a;
     return output;
 }

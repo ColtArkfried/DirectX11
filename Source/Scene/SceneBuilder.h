@@ -37,8 +37,8 @@ namespace Ark
             std::optional<CameraSettings> camera;
             std::optional<XMFLOAT3> lookAt;
             XMFLOAT4 baseColor = {1, 1, 1, 0};
-            float roughness = 0.65f;
-            float metallic = 0.0f;
+            float roughness    = 0.65f;
+            float metallic     = 0.0f;
             std::optional<CharacterSettings> character; // 描画型から独立した制御設定
             bool cameraIgnore = false;
             EffectSettings effects;
@@ -87,8 +87,10 @@ namespace Ark
             static void registerCharacter();
             static void registerLight(const WString& typeName, LightType type);
 
+            // -------------------------------------------------------------------
             // FBXを読み込まない型(カメラ・ライト・スカイボックスなど)を登録する
             // T は BaseObject の派生で、引数なしで生成できること
+            // -------------------------------------------------------------------
             template<typename T>
             static void registerType(const WString& typeName)
             {
@@ -158,11 +160,13 @@ namespace Ark
                 std::optional<LightType> lightType = std::nullopt, bool isCamera = false);
 
             // JSONの文字列を解析して、検証済みの指定の配列にする(失敗したら例外)
-            static void parse(const std::string& jsonText, std::vector<SceneObjectDesc>& out);
+            static std::optional<XMFLOAT3> parse(const std::string& jsonText, std::vector<SceneObjectDesc>& out);
 
+            // -------------------------------------------------------------------
             // 指定のあった項目(position / rotation / scale)だけを、オブジェクトに反映する
             // ※model は生成時に createModel へ渡すので、ここでは扱わない
             // セッターが無いクラスに対しては、警告を出して無視する
+            // -------------------------------------------------------------------
             template<typename T>
             static T* applyDesc(T* obj, const SceneObjectDesc& desc)
             {

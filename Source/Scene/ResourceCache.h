@@ -35,7 +35,9 @@ namespace Ark
             static TexturePtr acquireTexture(const WString& path, UINT maxSize = 0, bool srgb = true);
             static TexturePtr acquireCubeTexture(const WString& path);
 
+            // -------------------------------------------------------------------
             // T は SHADER_PATH と静的な VERTEX_INFO 配列を持つ型
+            // -------------------------------------------------------------------
             template<typename T>
             static ShaderPtr acquireShader(const WString& path = {})
             {
@@ -54,6 +56,7 @@ namespace Ark
             // 同じ画像でも2Dとキューブマップは別のビューとして保持する
             static std::unordered_map<WString, TexturePtr> mTextures;
             static std::unordered_map<WString, TexturePtr> mCubeTextures;
+
             static std::unordered_map<WString, ShaderPtr>  mShaders;
         };
     }

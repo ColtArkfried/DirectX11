@@ -1,18 +1,17 @@
 ﻿#include "../Common.h"
 #include "../Utility.h"
 #include "../Device.h"
-#include "Window.h"
-using namespace Display;
+#include "../Display.h"
 
 // -------------------------------------------------------------------
 // スタティックメンバー
 // -------------------------------------------------------------------
 
 // 保持する変数郡
-HWND        Window::mHandle = nullptr;
-HANDLE      Window::mMutex = nullptr;
+HWND        Window::mHandle      = nullptr;
+HANDLE      Window::mMutex       = nullptr;
 WNDCLASSEX  Window::mWindowClass = {0};
-bool        Window::mActive = false;
+bool        Window::mActive      = false;
 
 WString    Window::mWindowTitle;
 WindowRect Window::mDesktopRect;
@@ -55,10 +54,12 @@ const HWND Window::setup(const WindowSize& size, const WString& title)
     {
         // デスクトップ解像度を取得
         RECT rct = {0};
+
         if(!SystemParametersInfoW(SPI_GETWORKAREA, 0, &rct, 0))
         {
             throw(L"エラー:デスクトップ解像度の取得に失敗しました");
         }
+
         Window::mDesktopRect = rct;
 
         // デスクトップ解像度が最小ウィンドウサイズより小さい場合
@@ -73,9 +74,9 @@ const HWND Window::setup(const WindowSize& size, const WString& title)
         uint wy = min(max(Display::MINIMUM_WINDOW_SIZE.y, size.y), Window::mDesktopRect.bottom);
 
         // ウィンドウの初期位置と範囲を算出
-        uint left = (Window::mDesktopRect.right - wx) / 4;
-        uint top = (Window::mDesktopRect.bottom - wy) / 4;
-        uint right = left + wx;
+        uint left   = (Window::mDesktopRect.right - wx) / 4;
+        uint top    = (Window::mDesktopRect.bottom - wy) / 4;
+        uint right  = left + wx;
         uint bottom = top + wy;
 
         Window::mWindowRect = {(LONG) left, (LONG) top, (LONG) right, (LONG) bottom};
@@ -99,6 +100,7 @@ const HWND Window::setup(const WindowSize& size, const WString& title)
     {
         // モジュールハンドルを取得する
         HINSTANCE hInstance = GetModuleHandleA(nullptr);
+
         if(hInstance == nullptr)
         {
             throw(L"エラー:モジュールハンドルの取得に失敗しました");
@@ -106,6 +108,7 @@ const HWND Window::setup(const WindowSize& size, const WString& title)
 
         // 同じウィンドウクラスが登録されているかを確認
         Window::mWindowClass = {0};
+
         if(GetClassInfoEx(hInstance, Display::WINDOW_CLASS_NAME, &Window::mWindowClass))
         {
             throw(L"エラー:既にウィンドウクラスが登録されています");
@@ -113,16 +116,16 @@ const HWND Window::setup(const WindowSize& size, const WString& title)
 
 
         // ウィンドウクラス設定と登録
-        Window::mWindowClass = {0};
-        Window::mWindowClass.cbSize = sizeof(WNDCLASSEXA);
-        Window::mWindowClass.style = (CS_DBLCLKS | CS_HREDRAW | CS_VREDRAW | CS_OWNDC);
-        Window::mWindowClass.hIcon = LoadIcon(nullptr, IDI_APPLICATION);
-        Window::mWindowClass.hIconSm = LoadIcon(nullptr, IDI_APPLICATION);
-        Window::mWindowClass.hCursor = LoadCursor(nullptr, IDC_ARROW);
+        Window::mWindowClass               = {0};
+        Window::mWindowClass.cbSize        = sizeof(WNDCLASSEXA);
+        Window::mWindowClass.style         = (CS_DBLCLKS | CS_HREDRAW | CS_VREDRAW | CS_OWNDC);
+        Window::mWindowClass.hIcon         = LoadIcon(nullptr, IDI_APPLICATION);
+        Window::mWindowClass.hIconSm       = LoadIcon(nullptr, IDI_APPLICATION);
+        Window::mWindowClass.hCursor       = LoadCursor(nullptr, IDC_ARROW);
         Window::mWindowClass.hbrBackground = (HBRUSH) GetStockObject(BLACK_BRUSH);
         Window::mWindowClass.lpszClassName = Display::WINDOW_CLASS_NAME;
-        Window::mWindowClass.lpfnWndProc = Window::WndProc;
-        Window::mWindowClass.hInstance = hInstance;
+        Window::mWindowClass.lpfnWndProc   = Window::WndProc;
+        Window::mWindowClass.hInstance     = hInstance;
 
         // ウィンドウクラスの登録
         if(!RegisterClassEx(&Window::mWindowClass))
@@ -133,6 +136,7 @@ const HWND Window::setup(const WindowSize& size, const WString& title)
         // ミューテクスを使った多重起動防止
         // ミューテクスがすでに存在している場合をエラーとする
         Window::mMutex = CreateMutex(nullptr, TRUE, Display::WINDOW_CLASS_NAME);
+
         if(GetLastError() == ERROR_ALREADY_EXISTS || Window::mMutex == nullptr)
         {
             throw(L"エラー:既にウィンドウが作成されています");
@@ -154,6 +158,7 @@ const HWND Window::setup(const WindowSize& size, const WString& title)
                                           Window::mWindowRect.bottom - Window::mWindowRect.top,
                                           nullptr, nullptr, Window::mWindowClass.hInstance, nullptr
         );
+
         if(Window::mHandle == nullptr)
         {
             throw(L"エラー:ウィンドウの作成に失敗しました");
@@ -206,13 +211,13 @@ void Window::cleanup(void)
     }
 
     // メンバ変数を初期化
-    Window::mMutex = nullptr;
+    Window::mMutex       = nullptr;
     Window::mWindowClass = WNDCLASSEX();
-    Window::mHandle = nullptr;
+    Window::mHandle      = nullptr;
 
     Window::mWindowTitle.clear();
     Window::mDesktopRect = {};
-    Window::mWindowRect = {
+    Window::mWindowRect  = {
         0, 0,
         (LONG) Display::DEFAULT_WINDOW_SIZE.x,
         (LONG) Display::DEFAULT_WINDOW_SIZE.y
@@ -309,9 +314,9 @@ void Window::updateWindowSize(const LONG& width, const LONG& height)
     RECT rect;
     GetWindowRect(hwnd, &rect);
 
-    LONG left = rect.left;
-    LONG top = rect.top;
-    LONG right = left + wx;
+    LONG left   = rect.left;
+    LONG top    = rect.top;
+    LONG right  = left + wx;
     LONG bottom = top + wy;
 
     // 内部の矩形情報を更新

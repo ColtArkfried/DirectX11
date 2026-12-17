@@ -1,0 +1,14 @@
+{
+    "importYaw": 180,
+    "excludeMeshNodes": ["Hull_Col", "Hull_Far1"],
+    "matched": {
+        "detail": "Kestrel_Albedo.png",
+        "dark": "Kestrel_Albedo.png",
+        "lamp": "Kestrel_Albedo.png",
+        "hull": "Kestrel_Albedo.png",
+        "glass": "Kestrel_Albedo.png",
+        "flame": "Kestrel_Albedo.png",
+        "glow": "Kestrel_Albedo.png",
+        "DefaultMaterial": "Kestrel_Albedo.png"
+    }
+}

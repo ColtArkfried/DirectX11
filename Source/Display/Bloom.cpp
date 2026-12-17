@@ -1,10 +1,11 @@
-﻿#include "Bloom.h"
-#include "ScreenReflections.h"
-#include "../Device/DirectXManager.h"
+﻿#include "../Display.h"
+#include "../Device.h"
 
-using namespace Ark::Display;
 using Ark::Device::DirectXManager;
 
+// -------------------------------------------------------------------
+// ブルーム用の描画先とシェーダーの作成
+// -------------------------------------------------------------------
 bool Bloom::setup(IDXGISwapChain* swapChain, RenderTarget& scene)
 {
     auto device = DirectXManager::getDevice();
@@ -12,19 +13,21 @@ bool Bloom::setup(IDXGISwapChain* swapChain, RenderTarget& scene)
     if(FAILED(swapChain->GetBuffer(0, IID_PPV_ARGS(output.GetAddressOf()))) ||
        FAILED(device->CreateRenderTargetView(output.Get(), nullptr, mBackBuffer.GetAddressOf()))) return false;
 
-    // MSAAを解決した後も1を超える発光成分を保持する
+    // 輝度が1を超えるのでHDRで描画
     D3D11_TEXTURE2D_DESC desc = {};
     output->GetDesc(&desc);
-    desc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+    desc.Format    = DXGI_FORMAT_R16G16B16A16_FLOAT;
     desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
     desc.MiscFlags = 0;
     ComPtr<ID3D11Texture2D> hdr;
     if(FAILED(device->CreateTexture2D(&desc, nullptr, hdr.GetAddressOf())) ||
        FAILED(device->CreateShaderResourceView(hdr.Get(), nullptr, mScene.GetAddressOf()))) return false;
 
-    desc.Width = (desc.Width + 3) / 4;
+    // ぼかし用の描画サイズ(縦横1/4)
+    desc.Width  = (desc.Width + 3) / 4;
     desc.Height = (desc.Height + 3) / 4;
-    mSmall = {0, 0, static_cast<float>(desc.Width), static_cast<float>(desc.Height), 0, 1};
+    mSmall      = {0, 0, static_cast<float>(desc.Width), static_cast<float>(desc.Height), 0, 1};
+
     for(auto& surface : mBlur)
     {
         ComPtr<ID3D11Texture2D> texture;
@@ -34,8 +37,8 @@ bool Bloom::setup(IDXGISwapChain* swapChain, RenderTarget& scene)
     }
 
     D3D11_SAMPLER_DESC sampler = {};
-    sampler.Filter = D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT;
-    sampler.AddressU = sampler.AddressV = sampler.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    sampler.Filter         = D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT;
+    sampler.AddressU       = sampler.AddressV = sampler.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
     sampler.ComparisonFunc = D3D11_COMPARISON_NEVER;
     if(FAILED(device->CreateSamplerState(&sampler, mSampler.GetAddressOf()))) return false;
 
@@ -54,9 +57,13 @@ bool Bloom::setup(IDXGISwapChain* swapChain, RenderTarget& scene)
        !compile("Vertical", mVertical) || !compile("Combine", mCombine) ||
        !compile("CopyScene", mCopy) || !scene.setup(hdr.Get())) return false;
     mFull = scene.getViewPort();
+
     return true;
 }
 
+// -------------------------------------------------------------------
+// ブルームの合成
+// -------------------------------------------------------------------
 void Bloom::composite(bool enabled, const ScreenReflections* reflections) const
 {
     auto context = DirectXManager::getContext();
@@ -64,6 +71,8 @@ void Bloom::composite(bool enabled, const ScreenReflections* reflections) const
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     context->VSSetShader(mVertex.Get(), nullptr, 0);
     context->RSSetViewports(1, &mFull);
+
+    // スクリーンスペース反射の合成
     auto* scene = reflections ? reflections->composite(context.Get(), mScene.Get()) : mScene.Get();
     context->PSSetSamplers(0, 1, mSampler.GetAddressOf());
 
@@ -76,11 +85,13 @@ void Bloom::composite(bool enabled, const ScreenReflections* reflections) const
         context->PSSetShaderResources(0, 2, inputs);
         context->PSSetShader(shader, nullptr, 0);
         context->Draw(3, 0);
+
         ID3D11ShaderResourceView* empty[2] = {};
         context->PSSetShaderResources(0, 2, empty);
         context->OMSetRenderTargets(0, nullptr, nullptr);
     };
 
+    // 高輝度部分の抽出とぼかし(横→縦)
     if(enabled)
     {
         context->RSSetViewports(1, &mSmall);
@@ -88,6 +99,8 @@ void Bloom::composite(bool enabled, const ScreenReflections* reflections) const
         draw(mBlur[1].target.Get(), mHorizontal.Get(), mBlur[0].view.Get());
         draw(mBlur[0].target.Get(), mVertical.Get(), mBlur[1].view.Get());
     }
+
+    // 元の解像度で合成
     context->RSSetViewports(1, &mFull);
     if(enabled) draw(mBackBuffer.Get(), mCombine.Get(), scene, mBlur[0].view.Get());
     else draw(mBackBuffer.Get(), mCopy.Get(), scene);

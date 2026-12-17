@@ -70,10 +70,12 @@ namespace Ark
                 return findByStem(root, raw.stem().wstring(), raw.extension().wstring());
             }
 
+            // -------------------------------------------------------------------
             // searchRoot 配下から、拡張子を除いたファイル名(stem)で画像を探す(拡張子違いも可)
             //   モデルにテクスチャの指定が無い時に、規約の名前(モデル名など)から補う用途にも使える
             //   preferredExt を指定すると、同じ拡張子のファイルを優先する
             //   見つからなければ空文字を返す
+            // -------------------------------------------------------------------
             static std::wstring findByStem(const std::filesystem::path& searchRoot,
                                            const std::wstring& stem,
                                            const std::wstring& preferredExt = L"")
@@ -97,14 +99,18 @@ namespace Ark
                 return it->second.front().lexically_normal().wstring();
             }
 
+            // -------------------------------------------------------------------
             // 全モデル共通の検索先を追加(共有テクスチャ置き場など)
+            // -------------------------------------------------------------------
             static void addSearchDir(const std::filesystem::path& dir)
             {
                 mExtraDirs.push_back(dir);
                 mIndexCache.clear();
             }
 
+            // -------------------------------------------------------------------
             // 索引を破棄する(実行中にテクスチャファイルを追加した場合に呼ぶ)
+            // -------------------------------------------------------------------
             static void clearCache(void)
             {
                 mIndexCache.clear();
@@ -121,6 +127,9 @@ namespace Ark
             // 「拡張子を除いた小文字のファイル名」→ 見つかったファイルの一覧
             typedef std::unordered_map<std::wstring, std::vector<std::filesystem::path>> ImageIndex;
 
+            // -------------------------------------------------------------------
+            // 小文字に変換
+            // -------------------------------------------------------------------
             static std::wstring toLower(std::wstring s)
             {
                 std::transform(s.begin(), s.end(), s.begin(),
@@ -128,7 +137,9 @@ namespace Ark
                 return s;
             }
 
+            // -------------------------------------------------------------------
             // 画像として扱う拡張子(使っているテクスチャローダーに合わせて調整する)
+            // -------------------------------------------------------------------
             static bool isImageExt(const std::wstring& lowerExt)
             {
                 static const wchar_t* exts[] =
@@ -142,7 +153,9 @@ namespace Ark
                 return false;
             }
 
+            // -------------------------------------------------------------------
             // 起点フォルダごとの索引を返す(なければ作る)
+            // -------------------------------------------------------------------
             static const ImageIndex& getIndex(const std::filesystem::path& root)
             {
                 const std::wstring key = root.lexically_normal().wstring();
@@ -159,7 +172,9 @@ namespace Ark
                 return mIndexCache.emplace(key, std::move(index)).first->second;
             }
 
+            // -------------------------------------------------------------------
             // dir 配下の画像を再帰的に集めて index に登録する
+            // -------------------------------------------------------------------
             static void scan(const std::filesystem::path& dir, ImageIndex& index)
             {
                 namespace fs = std::filesystem;

@@ -51,6 +51,21 @@ float4 PS_Main(Vertex input) : SV_TARGET
     {
         // 白熱した先端から橙色の細い尾へ滑らかに減光する
         float t = input.uv.x * 0.5f + 0.5f;
+        // 敵機の赤い光跡は通常の橙色の火花と区別する
+        if(input.color.r > 3.0f)
+        {
+            float glow = exp2(-4.0f * input.uv.y * input.uv.y);
+            float profile = smoothstep(0.0f, 0.45f, t) * (1.0f - smoothstep(0.88f, 1.0f, t));
+            return float4((input.color.rgb + float3(0, 0.24f, 0.12f) * glow) * glow * profile * input.color.a, 0);
+        }
+        // 青い光跡は中心を白く、周囲を青く発光させる
+        if(input.color.b > input.color.r)
+        {
+            float glow = exp2(-4.0f * input.uv.y * input.uv.y);
+            float profile = smoothstep(0.0f, 0.65f, t) * (1.0f - smoothstep(0.86f, 1.0f, t));
+            float3 light = input.color.rgb * glow + pow(glow, 6.0f) * float3(0.8f, 1.6f, 2.0f);
+            return float4(light * profile * input.color.a, 0);
+        }
         float y = input.uv.y / lerp(0.4f, 1.0f, t);
         float intensity = smoothstep(0.0f, 0.8f, t) * (1.0f - smoothstep(0.82f, 1.0f, t));
         float3 hot = lerp(input.color.rgb * float3(1, 0.45f, 0.2f), float3(1, 0.8f, 0.35f), t * t);

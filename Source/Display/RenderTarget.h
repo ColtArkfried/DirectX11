@@ -39,10 +39,12 @@ namespace Ark
             ComPtr<ID3D11DeviceContext>    mContext;
             ComPtr<ID3D11Texture2D>        mOutput;     // バックバッファまたは指定されたテクスチャ
             ComPtr<ID3D11Texture2D>        mMsaaTarget; // 等倍時は未使用
+
             ComPtr<ID3D11RenderTargetView> mRenderTargetView;
             ComPtr<ID3D11DepthStencilView> mDepthStencilView;
-            D3D11_VIEWPORT mViewport = {};
-            DXGI_FORMAT    mFormat = DXGI_FORMAT_UNKNOWN;
+
+            D3D11_VIEWPORT mViewport    = {};
+            DXGI_FORMAT    mFormat      = DXGI_FORMAT_UNKNOWN;
             UINT           mSampleCount = 0;
         };
     }

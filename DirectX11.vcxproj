@@ -226,6 +226,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="Data\Json\Layout.json" />
+    <None Include="Data\Json\SpaceWars.json" />
     <None Include="Data\Json\FogCity.json" />
     <None Include="Data\Json\Effects.json" />
     <None Include="Data\Json\Primitives.json" />

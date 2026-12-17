@@ -1,10 +1,6 @@
 ﻿#pragma once
 
-// WindowsAPIヘッダーのインクルード最適化(VC_EXTRALEAN)が有効な場合にインクルード
-#ifndef VC_EXTRALEAN
-#define VC_EXTRALEAN
-#endif
-#include <windows.h>
+#include "../Common.h"
 
 // -------------------------------------------------------------------
 // namespace Ark::Display;
@@ -23,7 +19,7 @@ namespace Ark
         const WindowSize DEFAULT_WINDOW_SIZE = {600, 400};
         const WindowSize MINIMUM_WINDOW_SIZE = {600, 400};
 
-        constexpr wchar_t DEFAULT_WINDOW_TITLE[] = L"DirectX11 - シェーダーによる描画";
+        constexpr wchar_t DEFAULT_WINDOW_TITLE[]      = L"DirectX11 - シェーダーによる描画";
         constexpr uint    MAXIMUM_WINDOW_TITLE_LENGTH = 64;
 
         // -------------------------------------------------------------------

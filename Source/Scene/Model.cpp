@@ -1,14 +1,14 @@
 ﻿#include "../Common.h"
 #include "../Utility.h"
 #include "../Display.h"
-#include "../Device/DirectXManager.h"
-#include "Model.h"
+#include "../Device.h"
+#include "../Scene.h"
 #include <cmath>
-using namespace Scene;
 using Device::DirectXManager;
 
-//-------------------------------------------------------------------
-// コンストラクタ・デストラクタ
+// -------------------------------------------------------------------
+// コンストラクタ
+// -------------------------------------------------------------------
 Model::Model(void)
 {
     // 行列初期化
@@ -18,12 +18,17 @@ Model::Model(void)
     setType(ObjectType::eModel);
 }
 
+// -------------------------------------------------------------------
+// デストラクタ
+// -------------------------------------------------------------------
 Model::~Model(void)
 {
 
 }
 
-// ObjectManager::createModel が attach() の後に呼ぶ
+// -------------------------------------------------------------------
+// モデル用定数バッファの作成(attach後に呼び出す)
+// -------------------------------------------------------------------
 void Model::setup(void)
 {
     if(!DirectXManager::createConstantBuffer(mConstantBuffer.ReleaseAndGetAddressOf()))
@@ -32,27 +37,35 @@ void Model::setup(void)
     }
 }
 
+// -------------------------------------------------------------------
+// モデルの更新
+// -------------------------------------------------------------------
 void Model::update(void)
 {
     updateWorldMatrix();
 }
 
-// ObjectManager::recycle から呼ばれる。ここで参照を手放さないと、
-// ObjectManager::releaseUnusedResources で「使用中」と判定されて解放されない
+// -------------------------------------------------------------------
+// モデルの終了処理
+// -------------------------------------------------------------------
 void Model::cleanup(void)
 {
+    // 未使用リソースの判定前に共有リソースの参照を外す
     mMeshes.reset();
     mShader.reset();
     mConstantBuffer.Reset();
     mBoneBuffer.Reset();
 }
 
-// 描画や衝突判定の順序に依存しないよう、角度が変わった時点で両方向の回転を確定する
+// -------------------------------------------------------------------
+// 回転角の設定と回転行列、逆回転行列の更新
+// -------------------------------------------------------------------
 void Model::setRotation(const XMFLOAT3& rot)
 {
     if(rot.x == mRotation.x && rot.y == mRotation.y && rot.z == mRotation.z) return;
-    mRotation = rot;
-    mIsDirty = true;
+
+    mRotation    = rot;
+    mIsDirty     = true;
     mHasRotation = rot.x != 0.0f || rot.y != 0.0f || rot.z != 0.0f;
     if(!mHasRotation)
     {
@@ -66,18 +79,21 @@ void Model::setRotation(const XMFLOAT3& rot)
         const int degrees = static_cast<int>(std::round(XMConvertToDegrees(rot.y)));
         if(XMConvertToRadians(static_cast<float>(degrees)) == rot.y)
         {
-            const auto [s, c] = Utility::sinCosDegrees(degrees);
+            const auto [s, c]    = Utility::sinCosDegrees(degrees);
             const XMVECTOR right = XMVectorSet(c, 0.0f, -s, 0.0f);
             mInverseRotation = Utility::inverseRotationFromAxes(right, g_XMIdentityR1);
-            mRotationMatrix = XMMatrixTranspose(mInverseRotation);
+            mRotationMatrix  = XMMatrixTranspose(mInverseRotation);
             return;
         }
     }
 
-    mRotationMatrix = XMMatrixRotationRollPitchYaw(rot.x, rot.y, rot.z);
-    mInverseRotation = XMMatrixTranspose(mRotationMatrix);
+    mRotationMatrix  = XMMatrixRotationRollPitchYaw(rot.x, rot.y, rot.z);
+    mInverseRotation = Utility::inverseRotation(mRotationMatrix);
 }
 
+// -------------------------------------------------------------------
+// ワールド行列の更新
+// -------------------------------------------------------------------
 void Model::updateWorldMatrix(void)
 {
     // 値に変更があった時だけ行列を計算する
@@ -94,6 +110,9 @@ void Model::updateWorldMatrix(void)
     }
 }
 
+// -------------------------------------------------------------------
+// メッシュの描画
+// -------------------------------------------------------------------
 void Model::drawMeshes(const RenderContext& rc, bool depthOnly)
 {
     if(!mMeshes || !mShader || !mConstantBuffer) return;
@@ -114,16 +133,20 @@ void Model::drawMeshes(const RenderContext& rc, bool depthOnly)
         planes[4] = clip.r[2];
         planes[5] = clip.r[3] - clip.r[2];
     }
+
+    // メッシュ単位の視錐台判定
     const auto outside = [&](const MESH_RESOURCE& mesh)
     {
-        const XMVECTOR center = XMVectorSetW(XMLoadFloat3(&mesh.bounds.Center), 1.0f);
+        const XMVECTOR center  = XMVectorSetW(XMLoadFloat3(&mesh.bounds.Center), 1.0f);
         const XMVECTOR extents = XMLoadFloat3(&mesh.bounds.Extents);
+
         for(const auto& plane : planes)
         {
             const XMVECTOR distance = XMVector4Dot(center, plane);
-            const XMVECTOR radius = XMVector3Dot(extents, XMVectorAbs(plane));
+            const XMVECTOR radius   = XMVector3Dot(extents, XMVectorAbs(plane));
             if(XMVectorGetX(distance + radius) < -0.00001f) return true;
         }
+
         return false;
     };
 
@@ -133,12 +156,13 @@ void Model::drawMeshes(const RenderContext& rc, bool depthOnly)
     {
         while(first != mMeshes->end() && outside(*first)) ++first;
     }
+
     if(first == mMeshes->end()) return;
 
+    // 深度だけを描く場合は色の計算に使う設定を省く
     if(!depthOnly)
     {
-        ComPtr<ID3D11SamplerState> sampler = DirectXManager::getSamplerState();
-        context->PSSetSamplers(0, 1, sampler.GetAddressOf());
+        DirectXManager::bindSceneSamplers(context);
     }
 
     // シェーダーをバインド
@@ -160,8 +184,8 @@ void Model::drawMeshes(const RenderContext& rc, bool depthOnly)
     {
         return scale != 0.0f ? 1.0f / (scale * scale) : 0.0f;
     };
-    cbData.baseColor = mBaseColor;
-    cbData.surface = mSurface;
+    cbData.baseColor   = mBaseColor;
+    cbData.surface     = mSurface;
     cbData.normalScale = {normalScale(mScale.x), normalScale(mScale.y), normalScale(mScale.z), 0.0f};
 
     context->UpdateSubresource(mConstantBuffer.Get(), 0, nullptr, &cbData, 0, 0);
@@ -169,11 +193,15 @@ void Model::drawMeshes(const RenderContext& rc, bool depthOnly)
     if(!depthOnly) context->PSSetConstantBuffers(0, 1, mConstantBuffer.GetAddressOf());
     if(mBoneBuffer) context->VSSetConstantBuffers(1, 1, mBoneBuffer.GetAddressOf());
 
-    const UINT offset = 0;
+    constexpr UINT MASK_SLOT            = 13;
+    ID3D11ShaderResourceView* boundMask = nullptr;
+    const UINT offset                   = 0;
+
     for(auto it = first; it != mMeshes->end(); ++it)
     {
         const auto& mesh = *it;
         if(enableCulling && it != first && outside(mesh)) continue;
+
         // 頂点バッファとインデックスバッファをセット
         UINT stride = mesh.stride;
         context->IASetVertexBuffers(0, 1, mesh.pVertex.GetAddressOf(), &stride, &offset);
@@ -183,16 +211,33 @@ void Model::drawMeshes(const RenderContext& rc, bool depthOnly)
         {
             // テクスチャをスロット0〜に一括セット(マテリアルに無いスロットは nullptr)
             ID3D11ShaderResourceView* views[TEX_MAX] = {};
+
             for(int t = 0; t < TEX_MAX; ++t)
             {
                 const TexturePtr& tex = mesh.pMaterial->pTextures[t];
                 views[t] = tex ? tex->pView.Get() : nullptr;
             }
+
             context->PSSetShaderResources(0, TEX_MAX, views);
+
+            // マテリアル差し替え時も直前のメッシュのマスクを残さない
+            const auto& mask = mesh.pMaterial->maskMap;
+            auto* view       = mask ? mask->pView.Get() : nullptr;
+            if(view != boundMask)
+            {
+                boundMask = view;
+                context->PSSetShaderResources(MASK_SLOT, 1, &boundMask);
+            }
         }
 
         // 描画実行
         context->DrawIndexed(mesh.indexCount, 0, 0);
         if(!depthOnly) rc.triangles += mesh.indexCount / 3;
+    }
+
+    if(boundMask)
+    {
+        boundMask = nullptr;
+        context->PSSetShaderResources(MASK_SLOT, 1, &boundMask);
     }
 }

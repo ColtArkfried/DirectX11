@@ -1,9 +1,5 @@
-﻿#include "LightBuffer.h"
-#include "Camera.h"
-#include "EffectSystem.h"
-#include "../Device/DirectXManager.h"
-
-using namespace Scene;
+﻿#include "../Scene.h"
+#include "../Device.h"
 
 namespace
 {
@@ -40,7 +36,9 @@ namespace
     static_assert(sizeof(LIGHT_BUFFER) == 160 + 32 * LightBuffer::MAX_LIGHTS);
 }
 
+// -------------------------------------------------------------------
 // 描画ごとに有効な光源をまとめて転送する
+// -------------------------------------------------------------------
 bool LightBuffer::bind(ID3D11DeviceContext* context, const std::vector<Light*>& lights, const Camera& camera, ShadowLight& shadow, bool useAO, const std::vector<ContactFlash>& flashes)
 {
     shadow = {};
@@ -54,25 +52,30 @@ bool LightBuffer::bind(ID3D11DeviceContext* context, const std::vector<Light*>& 
     LIGHT_BUFFER data = {};
     data.useDefault = lights.empty();
     const auto& settings = camera.getSettings();
-    data.eye = camera.getPosition();
+    data.eye   = camera.getPosition();
     data.useAO = useAO;
     XMStoreFloat4x4(&data.view, XMMatrixTranspose(camera.getViewMatrix()));
+
     XMFLOAT4X4 projection;
     XMStoreFloat4x4(&projection, camera.getProjectionMatrix());
     data.projection = {projection._11, projection._22, projection._33, projection._43};
+
     // ライトの影を生成できない場合も照射位置と向きを保つ
-    data.forward = camera.getForward();
+    data.forward    = camera.getForward();
     data.lampOrigin = data.eye;
     if(camera.getFlashlightPose(data.lampOrigin, data.forward))
     {
         XMStoreFloat3(&data.forward, XMVector3Normalize(XMLoadFloat3(&data.forward)));
     }
-    data.fogStart = settings.fogStart;
-    data.fogColor = settings.backgroundColor();
+
+    data.fogStart   = settings.fogStart;
+    data.fogColor   = settings.backgroundColor();
     data.fogDensity = settings.fogDensity;
-    data.flashlightRange = camera.isFlashlightOn() ? settings.flashlightRange : 0.0f;
+
+    data.flashlightRange     = camera.isFlashlightOn() ? settings.flashlightRange : 0.0f;
     data.flashlightIntensity = settings.flashlightIntensity;
 
+    // 有効な光源の設定
     for(const Light* light : lights)
     {
         if(!light->getProcessFlag() || light->getDeleteFlag()) continue;
@@ -80,12 +83,13 @@ bool LightBuffer::bind(ID3D11DeviceContext* context, const std::vector<Light*>& 
 
         if(light->isDiffuseOnly()) data.diffuseOnlyMask |= 1u << data.count;
         LIGHT_DATA& entry = data.lights[data.count++];
-        entry.color = light->getColor();
+        entry.color     = light->getColor();
         entry.intensity = light->getIntensity();
+
         if(light->getLightType() == LightType::ePoint)
         {
             entry.vector = light->getPosition();
-            entry.range = light->getRange();
+            entry.range  = light->getRange();
         }
         else
         {
@@ -93,18 +97,19 @@ bool LightBuffer::bind(ID3D11DeviceContext* context, const std::vector<Light*>& 
             {
                 shadow = {light, data.count - 1};
             }
+
             const XMFLOAT3& dir = light->getDirection();
             entry.vector = {-dir.x, -dir.y, -dir.z};
         }
     }
 
-    // シーンの常設光源を優先し、残りの枠に新しい閃光から詰める
+    // 光源の空き枠に新しい閃光から追加
     for(auto it = flashes.rbegin(); it != flashes.rend() && data.count < MAX_LIGHTS; ++it)
     {
         LIGHT_DATA& entry = data.lights[data.count++];
-        entry.vector = it->position;
-        entry.range = 3.5f;
-        entry.color = {1.0f, 0.24f, 0.025f};
+        entry.vector    = it->position;
+        entry.range     = 3.5f;
+        entry.color     = {1.0f, 0.24f, 0.025f};
         entry.intensity = 5.0f * it->strength * it->strength;
     }
 

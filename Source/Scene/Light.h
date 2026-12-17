@@ -41,10 +41,11 @@ namespace Ark
 
             LightType mLightType;
             XMFLOAT3 mDirection; // 光が進む方向(正規化済み)
-            XMFLOAT3 mColor = {1.0f, 1.0f, 1.0f};
-            float mIntensity = 1.0f;
+
+            XMFLOAT3 mColor   = {1.0f, 1.0f, 1.0f};
+            float mIntensity  = 1.0f;
             bool mDiffuseOnly = false; // 補助光の鏡面反射を抑える
-            float mRange = 10.0f; // 点光源の光が届く距離
+            float mRange      = 10.0f; // 点光源の光が届く距離
         };
     }
 }

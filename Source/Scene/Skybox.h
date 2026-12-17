@@ -61,10 +61,13 @@ namespace Ark
             ComPtr<ID3D11Buffer>             mVertexBuffer;
             ComPtr<ID3D11Buffer>             mIndexBuffer;
             ComPtr<ID3D11Buffer>             mConstantBuffer;
+
             TexturePtr mTexture;
             ComPtr<ID3D11ShaderResourceView> mDiffuse;  // 拡散反射用
             ComPtr<ID3D11ShaderResourceView> mSpecular; // 粗さ別の鏡面反射用
+
             ShaderPtr  mShader;
+
             ComPtr<ID3D11DepthStencilState>  mDepthState;
             ComPtr<ID3D11RasterizerState>    mRasterizerState;
         };

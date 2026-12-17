@@ -1,21 +1,20 @@
 ﻿#include "../Common.h"
-#include "DirectXManager.h"
+#include "../Device.h"
 
 #include <WICTextureLoader.h>
 #include <wincodec.h>
 
-using namespace Device;
-
 // -------------------------------------------------------------------
 // スタティックメンバー
 // -------------------------------------------------------------------
-ComPtr<ID3D11Device>           DirectXManager::mDevice = nullptr;
-ComPtr<ID3D11DeviceContext>    DirectXManager::mContext = nullptr;
-ComPtr<IDXGISwapChain>         DirectXManager::mSwapChain = nullptr;
+ComPtr<ID3D11Device>           DirectXManager::mDevice         = nullptr;
+ComPtr<ID3D11DeviceContext>    DirectXManager::mContext        = nullptr;
+ComPtr<IDXGISwapChain>         DirectXManager::mSwapChain      = nullptr;
 ComPtr<ID3D11Buffer>           DirectXManager::mConstantBuffer = nullptr;
-ComPtr<ID3D11SamplerState>     DirectXManager::mSamplerState = nullptr;
+ComPtr<ID3D11SamplerState>     DirectXManager::mSamplerState   = nullptr;
+ComPtr<ID3D11SamplerState>     DirectXManager::mShadowSampler  = nullptr;
 
-D3D_DRIVER_TYPE   DirectXManager::mDriverType = D3D_DRIVER_TYPE_HARDWARE;
+D3D_DRIVER_TYPE   DirectXManager::mDriverType   = D3D_DRIVER_TYPE_HARDWARE;
 D3D_FEATURE_LEVEL DirectXManager::mFeatureLevel = D3D_FEATURE_LEVEL_11_0;
 DXGI_FORMAT       DirectXManager::mBufferFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
 
@@ -45,6 +44,7 @@ void DirectXManager::cleanup(void)
 
     DirectXManager::mConstantBuffer.Reset();
     mSamplerState.Reset();
+    mShadowSampler.Reset();
     DirectXManager::mContext.Reset();
     DirectXManager::mSwapChain.Reset();
     DirectXManager::mDevice.Reset();
@@ -136,25 +136,25 @@ bool DirectXManager::createSwapChain(const HWND& hwnd, const UINT& width, const 
         DXGI_SWAP_CHAIN_DESC scDesc = {};
 
         // ウィンドウ関連
-        scDesc.BufferDesc.Width = width;   // 画面の幅
+        scDesc.BufferDesc.Width  = width;  // 画面の幅
         scDesc.BufferDesc.Height = height;  // 画面の高さ
-        scDesc.OutputWindow = hwnd;    // ウィンドウハンドル
-        scDesc.Windowed = TRUE;    // ウィンドウモード
+        scDesc.OutputWindow      = hwnd; // ウィンドウハンドル
+        scDesc.Windowed          = TRUE; // ウィンドウモード
 
         // バッファ関連
-        scDesc.BufferDesc.Format = DirectXManager::mBufferFormat;             // フォーマット
+        scDesc.BufferDesc.Format           = DirectXManager::mBufferFormat;   // フォーマット
         scDesc.BufferDesc.ScanlineOrdering = DXGI_MODE_SCANLINE_ORDER_UNSPECIFIED;
-        scDesc.BufferDesc.Scaling = DXGI_MODE_SCALING_UNSPECIFIED;
-        scDesc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;      // バッファの使用方法
-        scDesc.BufferCount = 2;                                    // バッファ数
+        scDesc.BufferDesc.Scaling          = DXGI_MODE_SCALING_UNSPECIFIED;
+        scDesc.BufferUsage                 = DXGI_USAGE_RENDER_TARGET_OUTPUT; // バッファの使用方法
+        scDesc.BufferCount                 = 2;                    // バッファ数
 
         // 固有機能関連
-        scDesc.BufferDesc.RefreshRate.Numerator = 0; // フレームを制御しない
+        scDesc.BufferDesc.RefreshRate.Numerator   = 0; // フレームを制御しない
         scDesc.BufferDesc.RefreshRate.Denominator = 1;
-        scDesc.SampleDesc.Count = 1; // フリップモデルでは表示用バッファを等倍にする
-        scDesc.SampleDesc.Quality = 0;
-        scDesc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-        scDesc.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH;
+        scDesc.SampleDesc.Count                   = 1; // フリップモデルでは表示用バッファを等倍にする
+        scDesc.SampleDesc.Quality                 = 0;
+        scDesc.SwapEffect                         = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+        scDesc.Flags                              = DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH;
 
         ComPtr<IDXGIFactory> factory;
         if(FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))))
@@ -218,21 +218,33 @@ bool DirectXManager::createSamplerState(void)
     try
     {
         D3D11_SAMPLER_DESC sampDesc = {};
+
         // 路面など斜めに見る面でも、奥行き方向の縮小で手前の模様を失わないようにする
-        sampDesc.Filter = D3D11_FILTER_ANISOTROPIC;
-        sampDesc.MaxAnisotropy = (mFeatureLevel >= D3D_FEATURE_LEVEL_9_2) ? 8 : 2;
-        sampDesc.AddressU = D3D11_TEXTURE_ADDRESS_WRAP;    // 横方向リピート
-        sampDesc.AddressV = D3D11_TEXTURE_ADDRESS_WRAP;    // 縦方向リピート
-        sampDesc.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
+        sampDesc.Filter         = D3D11_FILTER_ANISOTROPIC;
+        sampDesc.MaxAnisotropy  = (mFeatureLevel >= D3D_FEATURE_LEVEL_9_2) ? 8 : 2;
+        sampDesc.AddressU       = D3D11_TEXTURE_ADDRESS_WRAP; // 横方向リピート
+        sampDesc.AddressV       = D3D11_TEXTURE_ADDRESS_WRAP; // 縦方向リピート
+        sampDesc.AddressW       = D3D11_TEXTURE_ADDRESS_WRAP;
         sampDesc.ComparisonFunc = D3D11_COMPARISON_NEVER;
-        sampDesc.MinLOD = 0;
-        sampDesc.MaxLOD = D3D11_FLOAT32_MAX;
+        sampDesc.MinLOD         = 0;
+        sampDesc.MaxLOD         = D3D11_FLOAT32_MAX;
 
         if(FAILED(mDevice->CreateSamplerState(&sampDesc, &mSamplerState)))
         {
             throw(L"エラー:サンプラーステートの作成に失敗しました");
         }
 
+        // 影の有無にかかわらず比較用のサンプラーを用意する
+        D3D11_SAMPLER_DESC sampler = {};
+        sampler.Filter         = D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
+        sampler.AddressU       = sampler.AddressV = sampler.AddressW = D3D11_TEXTURE_ADDRESS_BORDER;
+        sampler.BorderColor[0] = 1.0f;
+        sampler.ComparisonFunc = D3D11_COMPARISON_LESS_EQUAL;
+        sampler.MaxAnisotropy  = 1;
+        if(FAILED(mDevice->CreateSamplerState(&sampler, mShadowSampler.GetAddressOf())))
+        {
+            throw(L"エラー:影用の比較サンプラーを作成できません");
+        }
     }
     catch(const wchar_t* msg)
     {
@@ -384,11 +396,14 @@ bool DirectXManager::createTexture(const WString& filePath, ID3D11ShaderResource
     return true;
 }
 
+// -------------------------------------------------------------------
 // 4列 x 3行のクロス画像からキューブマップを作成する。
 // 面の順番は +X, -X, +Y, -Y, +Z, -Z。
+// -------------------------------------------------------------------
 bool DirectXManager::createCubeTexture(const WString& filePath, ID3D11ShaderResourceView** out)
 {
     if(!mDevice || !out || filePath.empty()) return false;
+
     *out = nullptr;
 
     ComPtr<IWICImagingFactory> factory;
@@ -403,7 +418,7 @@ bool DirectXManager::createCubeTexture(const WString& filePath, ID3D11ShaderReso
     ComPtr<IWICBitmapFrameDecode> frame;
     if(FAILED(decoder->GetFrame(0, frame.GetAddressOf()))) return false;
 
-    UINT width = 0;
+    UINT width  = 0;
     UINT height = 0;
     if(FAILED(frame->GetSize(&width, &height))) return false;
 
@@ -411,8 +426,8 @@ bool DirectXManager::createCubeTexture(const WString& filePath, ID3D11ShaderReso
     if(width == 0 || height == 0 || width % 4 != 0 || height % 3 != 0 ||
        width / 4 != height / 3) return false;
 
-    const UINT faceSize = width / 4;
-    const UINT stride = width * 4;
+    const UINT faceSize   = width / 4;
+    const UINT stride     = width * 4;
     const UINT imageBytes = stride * height;
 
     ComPtr<IWICFormatConverter> converter;
@@ -430,7 +445,7 @@ bool DirectXManager::createCubeTexture(const WString& filePath, ID3D11ShaderReso
     };
 
     const UINT faceStride = faceSize * 4;
-    const UINT faceBytes = faceStride * faceSize;
+    const UINT faceBytes  = faceStride * faceSize;
     std::array<std::vector<BYTE>, 6> faces;
 
     for(UINT face = 0; face < 6; ++face)
@@ -443,27 +458,27 @@ bool DirectXManager::createCubeTexture(const WString& filePath, ID3D11ShaderReso
             const UINT sy = static_cast<UINT>(faceOffsets[face].y) * faceSize + y;
 
             const BYTE* src = source.data() + sy * stride + sx * 4;
-            BYTE* dst = faces[face].data() + y * faceStride;
+            BYTE* dst       = faces[face].data() + y * faceStride;
             memcpy(dst, src, faceStride);
         }
     }
 
     D3D11_TEXTURE2D_DESC desc = {};
-    desc.Width = faceSize;
-    desc.Height = faceSize;
-    desc.MipLevels = 1;
-    desc.ArraySize = 6;
-    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+    desc.Width            = faceSize;
+    desc.Height           = faceSize;
+    desc.MipLevels        = 1;
+    desc.ArraySize        = 6;
+    desc.Format           = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
     desc.SampleDesc.Count = 1;
-    desc.Usage = D3D11_USAGE_DEFAULT;
-    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    desc.MiscFlags = D3D11_RESOURCE_MISC_TEXTURECUBE;
+    desc.Usage            = D3D11_USAGE_DEFAULT;
+    desc.BindFlags        = D3D11_BIND_SHADER_RESOURCE;
+    desc.MiscFlags        = D3D11_RESOURCE_MISC_TEXTURECUBE;
 
     D3D11_SUBRESOURCE_DATA initData[6] = {};
     for(UINT face = 0; face < 6; ++face)
     {
-        initData[face].pSysMem = faces[face].data();
-        initData[face].SysMemPitch = faceStride;
+        initData[face].pSysMem          = faces[face].data();
+        initData[face].SysMemPitch      = faceStride;
         initData[face].SysMemSlicePitch = faceBytes;
     }
 
@@ -471,10 +486,10 @@ bool DirectXManager::createCubeTexture(const WString& filePath, ID3D11ShaderReso
     if(FAILED(mDevice->CreateTexture2D(&desc, initData, cubeTexture.GetAddressOf()))) return false;
 
     D3D11_SHADER_RESOURCE_VIEW_DESC viewDesc = {};
-    viewDesc.Format = desc.Format;
-    viewDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURECUBE;
+    viewDesc.Format                      = desc.Format;
+    viewDesc.ViewDimension               = D3D11_SRV_DIMENSION_TEXTURECUBE;
     viewDesc.TextureCube.MostDetailedMip = 0;
-    viewDesc.TextureCube.MipLevels = 1;
+    viewDesc.TextureCube.MipLevels       = 1;
 
     ComPtr<ID3D11ShaderResourceView> view;
     if(FAILED(mDevice->CreateShaderResourceView(cubeTexture.Get(), &viewDesc,
@@ -496,7 +511,7 @@ bool DirectXManager::createBuffer(const void* data, UINT byteWidth, UINT bindFla
     }
 
     D3D11_BUFFER_DESC desc = {};
-    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.Usage     = D3D11_USAGE_DEFAULT;
     desc.ByteWidth = byteWidth;
     desc.BindFlags = bindFlags;
 
@@ -506,6 +521,9 @@ bool DirectXManager::createBuffer(const void* data, UINT byteWidth, UINT bindFla
     return SUCCEEDED(mDevice->CreateBuffer(&desc, data ? &init : nullptr, out));
 }
 
+// -------------------------------------------------------------------
+// 定数バッファの作成
+// -------------------------------------------------------------------
 bool DirectXManager::createConstantBuffer(ID3D11Buffer** out)
 {
     return createBuffer(nullptr, sizeof(CONSTANT_BUFFER), D3D11_BIND_CONSTANT_BUFFER, out);
@@ -513,6 +531,7 @@ bool DirectXManager::createConstantBuffer(ID3D11Buffer** out)
 
 // -------------------------------------------------------------------
 // バックバッファの内容を画面に表示する
+// -------------------------------------------------------------------
 void DirectXManager::present(void)
 {
     mSwapChain->Present(1, 0);
@@ -555,4 +574,13 @@ ComPtr<ID3D11Buffer> DirectXManager::getConstantBuffer(void)
 ComPtr<ID3D11SamplerState> DirectXManager::getSamplerState(void)
 {
     return DirectXManager::mSamplerState;
+}
+
+// -------------------------------------------------------------------
+// サンプラーの設定(s0: テクスチャ、s1: 影の比較)
+// -------------------------------------------------------------------
+void DirectXManager::bindSceneSamplers(ID3D11DeviceContext* context)
+{
+    ID3D11SamplerState* samplers[] = {mSamplerState.Get(), mShadowSampler.Get()};
+    context->PSSetSamplers(0, 2, samplers);
 }

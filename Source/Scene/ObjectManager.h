@@ -20,7 +20,7 @@ namespace Ark::Display
 #include <utility>
 #include <vector>
 
-#include "../Device/DirectXManager.h"
+#include "../Device.h"
 #include "ResourceCache.h"
 #include "EffectSystem.h"
 
@@ -49,9 +49,9 @@ namespace Ark
         // テクスチャのスロット定義
         enum TEXTURE_TYPE
         {
-            TEX_DIFFUSE = 0, // Slot 0: メインカラー
+            TEX_DIFFUSE  = 0, // Slot 0: メインカラー
             TEX_DIFFUSE2 = 1, // Slot 1: サブカラー/バンプ用カラー
-            TEX_NORMAL = 2, // Slot 2: 法線マップ
+            TEX_NORMAL   = 2, // Slot 2: 法線マップ
             TEX_SPECULAR = 3, // Slot 3: スペキュラマップ
             TEX_MAX
         };
@@ -60,6 +60,7 @@ namespace Ark
         struct MATERIAL
         {
             WString    name;
+            TexturePtr maskMap; // 金属度・遮蔽・滑らかさの共通マスク
             TexturePtr pTextures[TEX_MAX]; // 無いスロットは nullptr
         };
 
@@ -72,7 +73,7 @@ namespace Ark
             std::vector<uint32_t> indices;
             BoundingBox bounds; // メッシュのローカル空間での境界
             UINT indexCount = 0;
-            UINT stride = 0; // 頂点1つのサイズ
+            UINT stride     = 0; // 頂点1つのサイズ
             std::shared_ptr<const MATERIAL> pMaterial; // 使用するマテリアル(常に有効)
         };
         typedef std::shared_ptr<const std::vector<MESH_RESOURCE>> MeshListPtr;
@@ -99,6 +100,10 @@ namespace Ark
             // 例: ObjectManager::createObject<Camera>(引数...);
             // 生成と同時に setup() を呼ぶ。
             ==========================================================*/
+
+            // -------------------------------------------------------------------
+            // オブジェクトの生成と登録
+            // -------------------------------------------------------------------
             template<typename T, typename... Args>
             static T* createObject(Args&&... args)
             {
@@ -121,12 +126,19 @@ namespace Ark
             // 失敗した場合は何も残らず nullptr を返す。
             // 例: ObjectManager::createModel<TextureModel>(L"ground");
             ==========================================================*/
+
+            // -------------------------------------------------------------------
+            // モデルの生成
+            // -------------------------------------------------------------------
             template<typename T, typename... Args>
             static T* createModel(const WString& key, Args&&... args)
             {
                 return createModelWithShader<T>(key, {}, std::forward<Args>(args)...);
             }
 
+            // -------------------------------------------------------------------
+            // シェーダーを指定してモデルを生成
+            // -------------------------------------------------------------------
             template<typename T, typename... Args>
             static T* createModelWithShader(const WString& key, const WString& path, Args&&... args)
             {
@@ -167,6 +179,8 @@ namespace Ark
             // 座標関連の処理
             static void updateAll(void);
             static const std::vector<Model*>& getModels() { return mModels; }
+            static void setLaserHalfExtents(std::optional<XMFLOAT3> limits);
+            static bool launchLaser(FXMVECTOR origin, FXMVECTOR forward, LaserSide side);
             static void emitEffect(EffectEvent event, const XMFLOAT3& position);
 
             // 描画処理
@@ -196,12 +210,14 @@ namespace Ark
             // オブジェクト管理
             ------------------------------------------------------*/
 
+            // -------------------------------------------------------------------
             // プールまたは新規確保したメモリ上にオブジェクトを構築する
+            // -------------------------------------------------------------------
             template<typename T, typename... Args>
             static T* construct(Args&&... args)
             {
                 const size_t typeHash = typeid(T).hash_code();
-                void* rawMemory = nullptr;
+                void* rawMemory       = nullptr;
 
                 auto it = mPools.find(typeHash);
                 if(it != mPools.end() && !it->second.empty())
@@ -220,7 +236,9 @@ namespace Ark
             // cleanup → デストラクタ → プールへ返却
             static void recycle(BaseObject* obj);
 
+            // -------------------------------------------------------------------
             // Swap and Pop
+            // -------------------------------------------------------------------
             template<typename T>
             static void swapAndPopGarbage(std::vector<T*>& vec)
             {
@@ -318,8 +336,8 @@ namespace Ark
         {
             using V = typename T::VERTEX;
             constexpr bool primitive = std::is_same_v<T, PrimitiveModel>;
-            const WString key = primitive ? L"primitive:" + name : name;
-            const size_t format = typeid(V).hash_code();
+            const WString key        = primitive ? L"primitive:" + name : name;
+            const size_t format      = typeid(V).hash_code();
 
             // キャッシュに存在すれば、それを返す
             auto modelIt = mMeshes.find(key);
@@ -357,8 +375,8 @@ namespace Ark
                     V vertex;
 
                     vertex.position = src.positions[i];
-                    vertex.normal = src.normals[i];
-                    vertex.uv = src.uvs[i];
+                    vertex.normal   = src.normals[i];
+                    vertex.uv       = src.uvs[i];
 
                     // タンジェント(頂点の型が持っている場合のみ)
                     if constexpr(needsTangents)
@@ -373,8 +391,8 @@ namespace Ark
                 MESH_RESOURCE mesh;
                 BoundingBox::CreateFromPoints(mesh.bounds, src.positions.size(), src.positions.data(), sizeof(XMFLOAT3));
                 mesh.indexCount = static_cast<UINT>(src.indices.size());
-                mesh.stride = static_cast<UINT>(sizeof(V));
-                mesh.pMaterial = imported.materials[src.materialIndex];
+                mesh.stride     = static_cast<UINT>(sizeof(V));
+                mesh.pMaterial  = imported.materials[src.materialIndex];
 
                 // 頂点バッファ作成
                 if(!Device::DirectXManager::createBuffer(
@@ -397,7 +415,7 @@ namespace Ark
                 if constexpr(std::is_same_v<T, TextureModel> || primitive)
                 {
                     mesh.positions = std::move(src.positions);
-                    mesh.indices = std::move(src.indices);
+                    mesh.indices   = std::move(src.indices);
                 }
                 meshes->push_back(std::move(mesh));
             }

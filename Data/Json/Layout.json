@@ -1,5 +1,5 @@
 {
-    "scene": "layout",
+    "scene": "spacewars",
     "objects": [
         {
             "type": "Camera",
@@ -28,13 +28,21 @@
         {
             "type": "Character",
             "player": true,
-            "model": "cube",
+            "model": "kestrel",
             "position": [ 0, 0, -2 ],
             "rotation": [ 0, 0, 0 ],
-            "scale": [0.5, 1.0, 0.5],
-            "baseColor": 0.3,
-            "roughness": 0.40
+            "scale": 0.12
         },
+
+        {
+            "type": "Character",
+            "player": false,
+            "model": "nightjar",
+            "position": [ 2.3, 0, 2 ],
+            "rotation": [ 0, 0, 0 ],
+            "scale": 0.12
+        },
+
         {
             "type": "PrimitiveModel",
             "model": "floor",

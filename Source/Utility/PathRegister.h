@@ -1,7 +1,5 @@
 ﻿#pragma once
 #include "../Common.h"
-#include <fstream>
-#include <unordered_map>
 
 // -------------------------------------------------------------------
 // namespace Ark::Utility;
@@ -20,7 +18,9 @@ namespace Ark
         {
         public:
 
+            // -------------------------------------------------------------------
             // 登録
+            // -------------------------------------------------------------------
             static bool set(const wchar_t* key, const wchar_t* path)
             {
                 try
@@ -58,7 +58,9 @@ namespace Ark
                 return true;
             }
 
+            // -------------------------------------------------------------------
             // 取り出す
+            // -------------------------------------------------------------------
             static WString get(const wchar_t* key)
             {
                 try

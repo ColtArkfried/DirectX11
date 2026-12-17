@@ -1,10 +1,7 @@
 ﻿#include "../Utility.h"
 #include "../Device.h"
 #include "../Scene.h"
-#include "ShadowMap.h"
-#include "../Display/ScreenReflections.h"
-#include "EffectRenderer.h"
-#include "../Display/FrameController.h"
+#include "../Display.h"
 
 #include <cmath>
 #include <filesystem>
@@ -14,7 +11,6 @@
 #include <assimp/Importer.hpp>   // メインの読み込みクラス
 #include <assimp/scene.h>        // 読み込んだデータ構造 (aiScene, aiMesh など)
 #include <assimp/postprocess.h>  // 読み込み時のフラグ (aiProcess_...)
-
 
 // -------------------------------------------------------------------
 // スタティックメンバー(オブジェクト管理)
@@ -41,12 +37,34 @@ std::unordered_map<WString, std::unordered_map<size_t, std::shared_ptr<std::vect
 std::unordered_map<WString, std::shared_ptr<const MATERIAL>>         ObjectManager::mMaterials;
 std::unordered_map<WString, std::vector<WString>>                    ObjectManager::mModelMaterialKeys;
 
+// -------------------------------------------------------------------
+// モデルの登録
+// -------------------------------------------------------------------
 void ObjectManager::registerObject(Model* model)
 {
     mModels.push_back(model);
     effects.track(model);
 }
 
+// -------------------------------------------------------------------
+// レーザーの移動範囲の設定
+// -------------------------------------------------------------------
+void ObjectManager::setLaserHalfExtents(std::optional<XMFLOAT3> limits)
+{
+    effects.setLaserHalfExtents(limits);
+}
+
+// -------------------------------------------------------------------
+// レーザーの発射
+// -------------------------------------------------------------------
+bool ObjectManager::launchLaser(FXMVECTOR origin, FXMVECTOR forward, LaserSide side)
+{
+    return effects.launchLaser(origin, forward, side);
+}
+
+// -------------------------------------------------------------------
+// 指定位置にエフェクトを発生
+// -------------------------------------------------------------------
 void ObjectManager::emitEffect(EffectEvent event, const XMFLOAT3& position)
 {
     effects.emit(event, position);
@@ -114,9 +132,9 @@ void ObjectManager::updateAll(void)
         auto distanceSq = [&cameraPos](const BaseObject* obj)
         {
             const XMFLOAT3 p = obj->getPosition();
-            const float dx = p.x - cameraPos.x;
-            const float dy = p.y - cameraPos.y;
-            const float dz = p.z - cameraPos.z;
+            const float dx   = p.x - cameraPos.x;
+            const float dy   = p.y - cameraPos.y;
+            const float dz   = p.z - cameraPos.z;
             return dx * dx + dy * dy + dz * dz;
         };
 
@@ -132,8 +150,9 @@ void ObjectManager::updateAll(void)
 // -------------------------------------------------------------------
 uint64_t ObjectManager::drawAll(const Ark::Display::ScreenReflections* reflections)
 {
-    RenderContext mainContext = {};
+    RenderContext mainContext           = {};
     ComPtr<ID3D11DeviceContext> context = DirectXManager::getContext();
+
     if(context == nullptr)
     {
         return mainContext.triangles;
@@ -143,8 +162,8 @@ uint64_t ObjectManager::drawAll(const Ark::Display::ScreenReflections* reflectio
     if(!camera) return mainContext.triangles;
 
     // 描画ループに入る前に、RenderContextを組み立てる
-    mainContext.pContext = context.Get();
-    mainContext.viewMatrix = camera->getViewMatrix();             // メインカメラのView行列
+    mainContext.pContext         = context.Get();
+    mainContext.viewMatrix       = camera->getViewMatrix();       // メインカメラのView行列
     mainContext.projectionMatrix = camera->getProjectionMatrix(); // メインカメラのProj行列
 
     // 霧があるときは無限遠を背景色で表現する
@@ -159,13 +178,15 @@ uint64_t ObjectManager::drawAll(const Ark::Display::ScreenReflections* reflectio
 
     // 天球には照明を適用せず、モデルの描画前に一度だけ光源を設定する
     LightBuffer::ShadowLight shadow;
+
     if(mModels.empty())
     {
         effectRenderer.draw(mainContext, effects.getParticles());
         return mainContext.triangles;
     }
+
     D3D11_VIEWPORT viewport = {};
-    UINT count = 1;
+    UINT count              = 1;
     context->RSGetViewports(&count, &viewport);
     if(!count || viewport.Width < 1 || viewport.Height < 1) return mainContext.triangles;
 
@@ -173,6 +194,8 @@ uint64_t ObjectManager::drawAll(const Ark::Display::ScreenReflections* reflectio
     const bool useAO = cameraDepth.render(mainContext, mModels,
         static_cast<UINT>(viewport.Width), static_cast<UINT>(viewport.Height), 6);
     if(!lightBuffer.bind(context.Get(), mLights, *camera, shadow, useAO, effects.getFlashes())) return mainContext.triangles;
+
+    // シャドウマップの描画(広域、近距離、懐中電灯)
     shadowMap.render(context.Get(), mModels, *camera, shadow, ShadowMap::Range::Wide);
     nearShadowMap.render(context.Get(), mModels, *camera, shadow, ShadowMap::Range::Near);
     flashlightMap.renderFlashlight(context.Get(), mModels, *camera);
@@ -180,12 +203,14 @@ uint64_t ObjectManager::drawAll(const Ark::Display::ScreenReflections* reflectio
     // 霧で背景を隠す場合も環境光は維持する
     ID3D11ShaderResourceView* emptyEnvironment[2] = {};
     context->PSSetShaderResources(7, 2, emptyEnvironment);
+
     for(Skybox* skybox : mSkyboxes)
     {
         if(skybox->getProcessFlag() && !skybox->getDeleteFlag()) skybox->bindEnvironment(context.Get());
     }
 
     if(reflections) reflections->begin(context.Get());
+
     // ソート済みの3Dモデルを描画
     for(size_t i = 0; i < mModels.size(); ++i)
     {
@@ -195,6 +220,8 @@ uint64_t ObjectManager::drawAll(const Ark::Display::ScreenReflections* reflectio
             model->draw(mainContext);
         }
     }
+
+    // エフェクトが反射用の出力に混ざらないようにする
     if(reflections) reflections->end(context.Get());
     effectRenderer.draw(mainContext, effects.getParticles());
     return mainContext.triangles;
@@ -204,7 +231,9 @@ uint64_t ObjectManager::drawAll(const Ark::Display::ScreenReflections* reflectio
 // 破棄
 // -------------------------------------------------------------------
 
+// -------------------------------------------------------------------
 // cleanup → デストラクタ → プールへ返却(メモリ領域自体は OS に返却しない)
+// -------------------------------------------------------------------
 void ObjectManager::recycle(BaseObject* obj)
 {
     // 終了処理を実行(リソースの参照もここで手放させる)
@@ -220,20 +249,26 @@ void ObjectManager::recycle(BaseObject* obj)
     mPools[typeHash].push_back(obj);
 }
 
+// -------------------------------------------------------------------
+// 削除フラグの付いたオブジェクトの破棄
+// -------------------------------------------------------------------
 void ObjectManager::removeGarbage(void)
 {
     // 各カテゴリ配列から除外(この時点ではポインタの整理のみ)
     swapAndPopGarbage(mCameras);
     swapAndPopGarbage(mLights);
     swapAndPopGarbage(mSkyboxes);
+
     for(Model* model : mModels)
     {
         if(model->getDeleteFlag()) effects.forget(model);
     }
+
     swapAndPopGarbage(mModels);
 
     // マスター配列からの Swap and Pop と、プールへのメモリ返却
     bool removed = false;
+
     for(size_t i = 0; i < mAllObjects.size(); )
     {
         BaseObject* obj = mAllObjects[i];
@@ -259,10 +294,13 @@ void ObjectManager::removeGarbage(void)
     }
 }
 
+// -------------------------------------------------------------------
+// 全オブジェクトの終了処理
+// -------------------------------------------------------------------
 void ObjectManager::cleanupAll(void)
 {
     // シーン終了時には破棄演出を発生させない
-    effects = {};
+    effects        = {};
     effectRenderer = {};
 
     // 1. 現在アクティブなオブジェクトの終了処理と完全解放
@@ -276,9 +314,9 @@ void ObjectManager::cleanupAll(void)
     mAllObjects.clear();
     mCameras.clear();
     mLights.clear();
-    cameraDepth = {};
+    cameraDepth   = {};
     flashlightMap = {};
-    shadowMap = {};
+    shadowMap     = {};
     nearShadowMap = {};
     lightBuffer.cleanup();
     mSkyboxes.clear();
@@ -292,6 +330,7 @@ void ObjectManager::cleanupAll(void)
             ::operator delete(ptr);
         }
     }
+
     mPools.clear();
 
     // 3. オブジェクトが全部消えた後で、リソースを全て破棄
@@ -303,7 +342,9 @@ void ObjectManager::cleanupAll(void)
 // -------------------------------------------------------------------
 namespace
 {
+    // -------------------------------------------------------------------
     // UTF-8 の文字列を WString に変換する
+    // -------------------------------------------------------------------
     WString utf8ToWide(const std::string& s)
     {
         return std::filesystem::path(
@@ -315,8 +356,14 @@ namespace
     {
         UINT maxTextureSize = 0; // 0 はデバイスの既定上限
         std::unordered_map<WString, WString> diffuse;
+        TexturePtr maskMap;
+        float importYaw = 0.0f; // FBX の正面を +Z に合わせる水平角（度）
+        std::unordered_set<std::string> excludeMeshNodes; // 当たり判定用や遠景用のメッシュを除外する
     };
 
+    // -------------------------------------------------------------------
+    // マテリアル設定の読み込み
+    // -------------------------------------------------------------------
     MaterialSettings readMaterialSettings(std::filesystem::path modelPath)
     {
         modelPath.replace_extension(L".materials.json");
@@ -325,10 +372,26 @@ namespace
 
         MaterialSettings settings;
         const auto root = nlohmann::json::parse(file, nullptr, false);
+
         if(!root.is_object())
         {
             DUMP(L"テクスチャ対応表が不正です: %ls", modelPath.c_str());
             return {};
+        }
+
+        auto yaw = root.find("importYaw");
+        if(yaw != root.end() && yaw->is_number() && std::isfinite(yaw->get<float>()))
+        {
+            settings.importYaw = std::remainder(yaw->get<float>(), 360.0f);
+        }
+
+        auto excluded = root.find("excludeMeshNodes");
+        if(excluded != root.end() && excluded->is_array())
+        {
+            for(const auto& name : *excluded)
+            {
+                if(name.is_string()) settings.excludeMeshNodes.insert(name.get<std::string>());
+            }
         }
 
         auto limit = root.find("maxTextureSize");
@@ -342,19 +405,39 @@ namespace
         {
             auto entries = root.find(group);
             if(entries == root.end() || !entries->is_object()) continue;
+
             for(auto it = entries->begin(); it != entries->end(); ++it)
             {
                 if(!it->is_string()) continue;
+
                 const std::filesystem::path name = utf8ToWide(it->get<std::string>());
                 if(name.empty() || name.has_parent_path() || !name.has_extension()) continue;
+
                 settings.diffuse.emplace(utf8ToWide(it.key()), name.wstring());
             }
         }
+
+        // 全パーツで共有する補助画像は色変換をせず、モデルごとに一度だけ取得する
+        const auto mask = root.find("maskMap");
+
+        if(mask != root.end() && mask->is_string())
+        {
+            const std::filesystem::path name = utf8ToWide(mask->get<std::string>());
+            if(!name.has_parent_path() && name.has_extension())
+            {
+                const auto path = modelPath.parent_path().parent_path() / L"texture" / name;
+                settings.maskMap = ResourceCache::acquireTexture(path.wstring(), settings.maxTextureSize, false);
+                if(!settings.maskMap) DUMP(L"マスク画像を読み込めません: %ls", path.c_str());
+            }
+        }
+
         return settings;
     }
 
+    // -------------------------------------------------------------------
     // テクスチャを1枚読み込む(types は先に書いたタイプを優先して探す)
     // 見つからなければ false。ファイルは見つかったのに読み込めなかった時は failed を立てる
+    // -------------------------------------------------------------------
     bool loadTexture(const aiScene* scene, const aiMaterial* mat,
                      std::initializer_list<aiTextureType> types, UINT index,
                      const std::filesystem::path& modelPath, const std::filesystem::path& assetRoot,
@@ -381,18 +464,23 @@ namespace
 
             out = ResourceCache::acquireTexture(texPath, maxSize,
                 type == aiTextureType_DIFFUSE || type == aiTextureType_BASE_COLOR);
+
             if(out == nullptr)
             {
                 DUMP(L"テクスチャのファイルは見つかりましたが、読み込みに失敗しました");
                 failed = true;
                 return false;
             }
+
             return true;
         }
+
         return false;
     }
 
+    // -------------------------------------------------------------------
     // aiMaterial からマテリアルを作る(mat が nullptr なら、テクスチャ無しのマテリアル)
+    // -------------------------------------------------------------------
     std::shared_ptr<MATERIAL> buildMaterial(const aiScene* scene, const aiMaterial* mat, const WString& name,
                                             const std::filesystem::path& modelPath, const std::filesystem::path& assetRoot,
                                             const WString& modelName, const MaterialSettings& settings, bool& failed)
@@ -408,15 +496,19 @@ namespace
             loadTexture(scene, mat, {aiTextureType_SPECULAR}, 0, modelPath, assetRoot, material->pTextures[TEX_SPECULAR], settings.maxTextureSize, failed);
         }
 
+        material->maskMap = settings.maskMap;
+
         // FBXの参照を優先し、未解決のときだけ対応表、モデルと同名の画像の順で探す
         if(!material->pTextures[TEX_DIFFUSE])
         {
             WString texPath;
             auto entry = settings.diffuse.find(name);
+
             if(entry != settings.diffuse.end())
             {
                 const auto path = assetRoot / L"texture" / entry->second;
                 std::error_code ec;
+
                 if(std::filesystem::is_regular_file(path, ec))
                 {
                     texPath = path.lexically_normal().wstring();
@@ -431,6 +523,7 @@ namespace
             {
                 texPath = Utility::TexturePathResolver::findByStem(assetRoot, modelName);
             }
+
             if(!texPath.empty())
             {
                 material->pTextures[TEX_DIFFUSE] = ResourceCache::acquireTexture(texPath, settings.maxTextureSize);
@@ -450,7 +543,9 @@ namespace
     }
 
 #ifdef _DEBUG
+    // -------------------------------------------------------------------
     // マテリアルの文字列プロパティを出力ウィンドウに出す(テクスチャ参照の確認用)
+    // -------------------------------------------------------------------
     void dumpMaterial(const aiMaterial* material)
     {
         DUMP(L"\n=== MATERIAL DEBUG START ===");
@@ -462,16 +557,19 @@ namespace
             aiString str;
             material->Get(prop->mKey.C_Str(), prop->mSemantic, prop->mIndex, str);
 
-            const WString key = Utility::toDebugText(prop->mKey.C_Str());
+            const WString key  = Utility::toDebugText(prop->mKey.C_Str());
             const WString path = Utility::toDebugText(str.C_Str());
             DUMP(L"[MatProp] Key: %ls | Semantic(TextureType): %u | Path: %ls",
                 key.c_str(), prop->mSemantic, path.c_str());
         }
+
         DUMP(L"=== MATERIAL DEBUG END ===");
     }
 #endif
 
+    // -------------------------------------------------------------------
     // use_count() == 1(キャッシュだけが保持している)の要素を取り除く
+    // -------------------------------------------------------------------
     template<typename Map>
     void eraseUnused(Map& m)
     {
@@ -494,7 +592,7 @@ bool ObjectManager::importModel(const WString& modelName, bool needsTangents, IM
     //   同じアセットにFBXが複数ある場合は "アセット名/モデル名" で指定する
 
     // アセットのルート(例: Data/Assets/ground)。テクスチャ探索の起点にもなる
-    const size_t slash = modelName.find(L'/');
+    const size_t slash      = modelName.find(L'/');
     const WString assetName = (slash == WString::npos) ? modelName : modelName.substr(0, slash);
 
     const std::filesystem::path assetRoot = std::filesystem::path(L"Data\\Assets") / assetName;
@@ -532,7 +630,7 @@ bool ObjectManager::importModel(const WString& modelName, bool needsTangents, IM
     // 2. シーンに含まれるマテリアルを、1つずつ作る(メッシュごとではなくマテリアルごとに1回だけ)
     //    マテリアルが1つも無いモデルには、テクスチャ無しのマテリアルを1つ用意する
     const auto settings = readMaterialSettings(modelPath);
-    bool texFailed = false;
+    bool texFailed      = false;
     std::unordered_set<WString> usedNames;
     const unsigned int materialCount = (scene->mNumMaterials > 0) ? scene->mNumMaterials : 1u;
 
@@ -542,6 +640,7 @@ bool ObjectManager::importModel(const WString& modelName, bool needsTangents, IM
 
         // マテリアル名(空や重複は番号で区別する)
         WString name;
+
         if(mat != nullptr)
         {
             aiString matName;
@@ -550,10 +649,13 @@ bool ObjectManager::importModel(const WString& modelName, bool needsTangents, IM
                 name = utf8ToWide(matName.C_Str());
             }
         }
+
         if(name.empty())
         {
             name = L"material" + std::to_wstring(i);
         }
+
+        // 同じモデル内で重複するマテリアル名を区別する
         if(!usedNames.insert(name).second)
         {
             name += L"#" + std::to_wstring(i);
@@ -564,6 +666,7 @@ bool ObjectManager::importModel(const WString& modelName, bool needsTangents, IM
 
         // すでに登録されていれば、それを使う(別の頂点の型で読み込み直す場合など)
         auto registered = mMaterials.find(materialKey);
+
         if(registered != mMaterials.end())
         {
             out.materials.push_back(registered->second);
@@ -599,6 +702,7 @@ bool ObjectManager::importModel(const WString& modelName, bool needsTangents, IM
         const aiMatrix3x3 rot(global);
         const float det = rot.Determinant();
 
+        // 非一様スケールを含む変換でも法線が面に垂直になるようにする
         aiMatrix3x3 normalMat;   // 単位行列
         if(std::fabs(det) > 1e-12f)
         {
@@ -614,6 +718,7 @@ bool ObjectManager::importModel(const WString& modelName, bool needsTangents, IM
         mesh.normals.reserve(src->mNumVertices);
         mesh.uvs.reserve(src->mNumVertices);
         mesh.indices.reserve(static_cast<size_t>(src->mNumFaces) * 3);
+
         if(needsTangents)
         {
             mesh.tangents.reserve(src->mNumVertices);
@@ -688,8 +793,13 @@ bool ObjectManager::importModel(const WString& modelName, bool needsTangents, IM
     };
 
     std::vector<NODE_ITEM> stack;
-    stack.push_back({scene->mRootNode, aiMatrix4x4()});
 
+    // 頂点・法線・接線とメッシュ境界に同じ補正がかかるようルートの親で回転する
+    aiMatrix4x4 orientation;
+    aiMatrix4x4::RotationY(XMConvertToRadians(settings.importYaw), orientation);
+    stack.push_back({scene->mRootNode, orientation});
+
+    // 親の変換行列を引き継いで子ノードを処理
     while(!stack.empty())
     {
         const NODE_ITEM item = stack.back();
@@ -698,9 +808,12 @@ bool ObjectManager::importModel(const WString& modelName, bool needsTangents, IM
         const aiMatrix4x4 global = item.parent * item.node->mTransformation;
 
         // 同じメッシュを複数のノードが参照していれば、そのぶん取り出す
-        for(unsigned int m = 0; m < item.node->mNumMeshes; ++m)
+        if(settings.excludeMeshNodes.empty() || !settings.excludeMeshNodes.contains(item.node->mName.C_Str()))
         {
-            extractMesh(scene->mMeshes[item.node->mMeshes[m]], global);
+            for(unsigned int m = 0; m < item.node->mNumMeshes; ++m)
+            {
+                extractMesh(scene->mMeshes[item.node->mMeshes[m]], global);
+            }
         }
 
         // 子ノード(元の並び順で処理されるよう、逆順に積む)
@@ -745,6 +858,9 @@ void ObjectManager::commitMaterials(const WString& key, const IMPORTED_MODEL& im
     mModelMaterialKeys[key] = imported.materialKeys;
 }
 
+// -------------------------------------------------------------------
+// モデルに紐づくマテリアルの登録解除
+// -------------------------------------------------------------------
 void ObjectManager::unregisterMaterials(const WString& modelKey)
 {
     auto it = mModelMaterialKeys.find(modelKey);
@@ -755,9 +871,13 @@ void ObjectManager::unregisterMaterials(const WString& modelKey)
     {
         mMaterials.erase(materialKey);
     }
+
     mModelMaterialKeys.erase(it);
 }
 
+// -------------------------------------------------------------------
+// マテリアルの取得
+// -------------------------------------------------------------------
 std::shared_ptr<const MATERIAL> ObjectManager::getMaterial(const WString& materialKey)
 {
     auto it = mMaterials.find(materialKey);
@@ -765,9 +885,13 @@ std::shared_ptr<const MATERIAL> ObjectManager::getMaterial(const WString& materi
     {
         return nullptr;
     }
+
     return it->second;
 }
 
+// -------------------------------------------------------------------
+// マテリアルの差し替え
+// -------------------------------------------------------------------
 bool ObjectManager::setMaterial(const WString& modelKey, size_t meshIndex, const WString& materialKey)
 {
     std::shared_ptr<const MATERIAL> material = getMaterial(materialKey);
@@ -831,6 +955,9 @@ void ObjectManager::releaseUnusedResources(void)
     ResourceCache::releaseUnused();
 }
 
+// -------------------------------------------------------------------
+// 共有リソースの一括解放
+// -------------------------------------------------------------------
 void ObjectManager::releaseAllResources(void)
 {
     mMeshes.clear();
