@@ -1,4 +1,5 @@
-﻿#include "../Common.h"
+﻿#include <stdexcept>
+#include "../Common.h"
 #include "../Utility.h"
 #include "../Device/DirectXManager.h"
 #include "ParallaxModel.h"
@@ -15,7 +16,7 @@ ParallaxModel::~ParallaxModel(void)
 {
 }
 
-// ObjectManager::createModel が attach() の後に呼ぶ
+// ObjectManager::createObject が attach() の後に呼ぶ
 void ParallaxModel::setup(void)
 {
     // 共通部分(WVP用の定数バッファ)
@@ -24,8 +25,7 @@ void ParallaxModel::setup(void)
     ComPtr<ID3D11Device> device = DirectXManager::getDevice();
     if(device == nullptr)
     {
-        DEBUGBREAK(L"エラー:DirectXデバイスの取得に失敗しました");
-        return;
+        throw std::runtime_error("エラー:DirectXデバイスの取得に失敗しました");
     }
 
     D3D11_BUFFER_DESC cbd = {};
@@ -34,8 +34,7 @@ void ParallaxModel::setup(void)
     cbd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     if(FAILED(device->CreateBuffer(&cbd, nullptr, mParamBuffer.ReleaseAndGetAddressOf())))
     {
-        DEBUGBREAK(L"エラー:視差パラメータの定数バッファの作成に失敗しました");
-        return;
+        throw std::runtime_error("エラー:視差パラメータの定数バッファの作成に失敗しました");
     }
 
     mParamsDirty = true;

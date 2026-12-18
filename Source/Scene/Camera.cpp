@@ -62,11 +62,41 @@ XMFLOAT3 Camera::getForward(void) const
 }
 
 // -------------------------------------------------------------------
+// 画面中央からの距離を短辺に対する割合で返す
+// -------------------------------------------------------------------
+float Camera::screenDistance(const XMFLOAT4& clip) const
+{
+    if(clip.w <= 0.0f || clip.z < 0.0f || clip.z > clip.w) return FLT_MAX;
+
+    const float width  = (std::max)(mAspectRatio, 1.0f);
+    const float height = (std::max)(1.0f / mAspectRatio, 1.0f);
+    return std::hypot(clip.x * width, clip.y * height) / (2.0f * clip.w);
+}
+
+// -------------------------------------------------------------------
+// 描画前の照準判定にも追従先の移動を反映
+// -------------------------------------------------------------------
+void Camera::refreshTrackingView()
+{
+    if(!mTargetObject) return;
+
+    const auto target = XMLoadFloat3(&mTargetObject->getPosition()) + XMLoadFloat3(&mTargetOffset);
+    if(!mIsDirty && XMVector3Equal(target, XMLoadFloat3(&mLookAt))) return;
+
+    XMStoreFloat3(&mLookAt, target);
+    updateViewMatrix();
+    mIsDirty = false;
+}
+
+// -------------------------------------------------------------------
 // カメラの更新
 // -------------------------------------------------------------------
 void Camera::update(void)
 {
-    if(mSettings.flashlightRange > 0.0f && Input::isKeyTrigger('F'))
+    // 飛行中のFキーは武器切り替えに使用
+    const auto* model = dynamic_cast<const Model*>(mTargetObject);
+    const bool flight = model && model->getCharacter() && model->getCharacter()->isFlightTarget();
+    if(!flight && mSettings.flashlightRange > 0.0f && Input::isKeyTrigger('F'))
     {
         mFlashlightOn = !mFlashlightOn;
     }
@@ -74,12 +104,11 @@ void Camera::update(void)
     // ターゲットの有無で挙動を切り替える
     if(mTargetObject)
     {
-        updateTrackingCamera();
+        refreshTrackingView();
+        return;
     }
-    else
-    {
-        updateFreeCamera();
-    }
+
+    updateFreeCamera();
 
     // 毎フレーム変わるのは位置や注視点なのでビュー行列のみ更新
     if(mIsDirty)
@@ -129,16 +158,6 @@ void Camera::updateViewMatrix(void)
     XMVECTOR up     = XMLoadFloat3(&mUp);
 
     mViewMatrix = XMMatrixLookAtLH(pos, lookAt, up);
-}
-
-// -------------------------------------------------------------------
-// 追従カメラの更新
-// -------------------------------------------------------------------
-void Camera::updateTrackingCamera(void)
-{
-    // 追従対象の現在の位置を取得し、カメラの注視点に設定
-    XMStoreFloat3(&mLookAt, XMLoadFloat3(&mTargetObject->getPosition()) + XMLoadFloat3(&mTargetOffset));
-    mIsDirty = true;
 }
 
 // -------------------------------------------------------------------

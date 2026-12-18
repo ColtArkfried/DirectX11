@@ -27,7 +27,10 @@ namespace Ark
             // フレームの終了時に呼び出し 指定時間を超えるまで待機する
             static void endFrame(void);
 
-            // 前回のフレームからの経過時間（秒）を取得
+            // 機体と弾の移動に使う実測時間（秒）
+            static float getSimulationDeltaTime(void) { return mSimulationDeltaTime; }
+
+            // 目標FPSに対応する固定時間（秒）
             static const float getDeltaTime(void) { return mDeltaTime; }
 
             // 現在の計測FPSを取得
@@ -44,6 +47,7 @@ namespace Ark
             static float mTargetFps;
             static double mTargetFrameTimeMs;
 
+            static float mSimulationDeltaTime; // 実測時間（最大0.05秒）
             static float mDeltaTime;
             static float mCurrentFps;
 

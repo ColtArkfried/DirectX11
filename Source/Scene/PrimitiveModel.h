@@ -2,6 +2,16 @@
 
 #include "TextureModel.h"
 
+namespace Ark::Control
+{
+    class ObjectManager;
+}
+
+namespace Ark::Utility
+{
+    class CollisionSystem;
+}
+
 namespace Ark::Scene
 {
     // テスト用の基本形状。頂点形式はテクスチャモデルと共通
@@ -17,14 +27,13 @@ namespace Ark::Scene
         void update() override;
         bool isCube() const { return mShape == L"cube"; }
         bool isFloor() const { return mShape == L"floor"; }
-        bool intersectCube(FXMVECTOR origin, FXMVECTOR direction, float& distance) const;
-        void bounceSpark(Particle& spark, const XMFLOAT3& previous) const;
         void draw(const RenderContext& rc) override { drawMeshes(rc); }
 
     private:
-        friend class ObjectManager;
+        friend class Utility::CollisionSystem;
+
+        friend class Control::ObjectManager;
         void setShape(const WString& key) { mShape = key; }
-        XMVECTOR closestPoint(FXMVECTOR center) const;
 
         WString mShape;                    // 描画と接触判定に使う基本形状
 

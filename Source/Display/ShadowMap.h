@@ -6,7 +6,10 @@
 namespace Ark::Scene
 {
     class Model;
+}
 
+namespace Ark::Display
+{
     // 平行光源または懐中電灯から見た深度を生成し、通常描画に渡す
     class ShadowMap
     {
@@ -18,11 +21,11 @@ namespace Ark::Scene
             Near
         };
 
-        void render(ID3D11DeviceContext* context, const std::vector<Model*>& models,
-            const Camera& camera, const LightBuffer::ShadowLight& shadow, Range range);
+        void render(ID3D11DeviceContext* context, const std::vector<Scene::Model*>& models,
+            const Scene::Camera& camera, const LightBuffer::ShadowLight& shadow, Range range);
 
-        void renderFlashlight(ID3D11DeviceContext* context, const std::vector<Model*>& models,
-            const Camera& camera);
+        void renderFlashlight(ID3D11DeviceContext* context, const std::vector<Scene::Model*>& models,
+            const Scene::Camera& camera);
 
     private:
 
@@ -34,7 +37,7 @@ namespace Ark::Scene
             Near       = 5
         };
 
-        void renderLight(const RenderContext& rc, const std::vector<Model*>& models,
+        void renderLight(const Scene::RenderContext& rc, const std::vector<Scene::Model*>& models,
             Pass pass, UINT number, const XMFLOAT3& origin);
 
         bool setup(ID3D11Device* device, bool flashlight);

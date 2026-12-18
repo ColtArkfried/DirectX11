@@ -5,28 +5,17 @@
 #include "Display.h"
 #include "Device.h"
 #include "Scene.h"
+#include "Control.h"
 
 
 // -------------------------------------------------------------------
-// メイン
+// 初期化とメインループ
 // -------------------------------------------------------------------
-int main(int argc, char* argv[])
+static int run(int argc, char* argv[])
 {
-    DUMP(L"=============================== START ===============================");
-
-    // メモリーリークの監視(NEWで確保したメモリーのみ有効)
-    LEAKCHECK();
-
-    // WIC用にCOMを初期化
-    const HRESULT comResult = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    if(FAILED(comResult) && comResult != RPC_E_CHANGED_MODE)
-    {
-        DEBUGBREAK(L"エラー:COMの初期化に失敗しました");
-        return EXIT_FAILURE;
-    }
-
     // 画面の初期化とセットアップ
-    Window::setup(WindowSize(1280,720));
+    if(!Window::setup(WindowSize(1280, 720))) return EXIT_FAILURE;
+
     RenderTarget mainTarget;
     Bloom bloom;
 
@@ -36,40 +25,22 @@ int main(int argc, char* argv[])
     if(!deviceReady || (!bloomReady && !mainTarget.setupBackBuffer(DirectXManager::getSwapChain().Get())))
     {
         DUMP(L"エラー:描画環境の初期化に失敗しました");
-        DirectXManager::cleanup();
-        Window::cleanup();
-
-        if(SUCCEEDED(comResult))
-        {
-            CoUninitialize();
-        }
-
         return EXIT_FAILURE;
     }
 
     // 描画オプションの初期設定
-    ScreenReflections reflections;
-    const bool reflectionReady = bloomReady && reflections.setup(mainTarget);
-    RenderSettings settings;
+    const bool reflectionReady = bloomReady && ScreenReflections::setup(mainTarget);
+
+    auto& settings = SceneRenderer::getRenderSettings();
     settings.bloom = bloomReady;
     settings.ssr   = reflectionReady;
 
     if(!reflectionReady)
     {
-        reflections = {};
         DUMP(L"SSRを初期化できないため環境マップのみ使用します");
     }
 
-    // シーンに置けるオブジェクトの種類を登録(JSONの "type" に書く名前)
-    SceneBuilder::registerType<Camera>(L"Camera");
-    SceneBuilder::registerLight(L"DirectionalLight", LightType::eDirectional);
-    SceneBuilder::registerLight(L"PointLight", LightType::ePoint);
-    SceneBuilder::registerType<Skybox>(L"Skybox");
-    SceneBuilder::registerModel<NormalMapModel>(L"NormalMapModel");
-    SceneBuilder::registerModel<TextureModel>(L"TextureModel");
-
-    SceneBuilder::registerCharacter();
-    SceneBuilder::registerModel<PrimitiveModel>(L"PrimitiveModel");
+    ObjectManager::setupAll();
 
     // 引数がなければ Layout.json の起動設定を使う
     const auto hasOption = [&](const char* option)
@@ -92,14 +63,14 @@ int main(int argc, char* argv[])
         startup.character = hasOption("--character");
     }
 
-    bool sceneLoaded       = SceneBuilder::loadStartup(startup);
+    if(!SceneBuilder::loadStartup(startup)) return EXIT_FAILURE;
+
     const bool city        = startup.scene == "city";
     const bool demo        = startup.scene == "effects";
     const bool useFallback = startup.character && (city || startup.scene == "layout");
-    CharacterController controller;
     bool panelDrag = false;
-    if(sceneLoaded) sceneLoaded = controller.setup(city, startup.characterShader, useFallback);
-    if(sceneLoaded && startup.scene == "spacewars" && controller.isActive()) Input::enableFlightMouse(Window::getHandle());
+    if(!CharacterController::setup(city, startup.characterShader, useFallback)) return EXIT_FAILURE;
+    if(startup.scene == "spacewars" && CharacterController::isActive()) Input::enableFlightMouse(Window::getHandle());
     TextureModel* movingTower = nullptr;
 
     float elapsed = 0.0f;
@@ -113,12 +84,13 @@ int main(int argc, char* argv[])
     FrameOverlay overlay;
     if(!overlay.setup(DirectXManager::getSwapChain().Get()))
     {
+        overlay = {};
         DUMP(L"計測値の表示を初期化できませんでした");
     }
 
     // メインループ
     MSG msg = {0};
-    while(sceneLoaded && WM_QUIT != msg.message)
+    while(WM_QUIT != msg.message)
     {
         // ウィンドウメッセージの処理
         if(PeekMessage(&msg, nullptr, 0, 0, PM_REMOVE))
@@ -139,14 +111,13 @@ int main(int argc, char* argv[])
 
             // 設定パネルの更新
             const bool panelClick = overlay.update(settings, ObjectManager::getMainCamera(), bloomReady, reflectionReady);
-            Model::enableCulling = settings.culling;
 
             // 接触テスト用の塔の生成と破棄
             if(demo)
             {
                 if(!movingTower && elapsed == 0.0f)
                 {
-                    movingTower = ObjectManager::createModel<TextureModel>(L"tower");
+                    movingTower = ObjectManager::createObject<TextureModel>(L"tower");
                     if(movingTower)
                     {
                         movingTower->setScale(0.016f, 0.016f, 0.016f);
@@ -170,16 +141,16 @@ int main(int argc, char* argv[])
                 if(elapsed >= 5.0f) elapsed = 0.0f;
             }
 
-            // 操作命令は更新前に controller.submit() で渡す
+            // 操作命令は更新前に CharacterController::submit() で渡す
             // パネルからのドラッグで誤射しないようにする
             const bool clicked = Input::isMouseTrigger(MouseButton::eLeft);
             const bool held    = Input::isMouseDown(MouseButton::eLeft);
             if(clicked) panelDrag = panelClick;
-            controller.update(!panelDrag && !panelClick && (clicked || held));
+            const bool firing = !panelDrag && !panelClick && (clicked || held);
             if(!held) panelDrag = false;
 
             // 当たり判定の確認用に球を発射
-            if(!controller.isActive() && !city && !demo && ((!panelClick && Input::isMouseTrigger(MouseButton::eLeft)) || Input::isKeyTrigger(VK_SPACE)))
+            if(!CharacterController::isActive() && !city && !demo && ((!panelClick && Input::isMouseTrigger(MouseButton::eLeft)) || Input::isKeyTrigger(VK_SPACE)))
             {
                 if(const Camera* camera = ObjectManager::getMainCamera())
                 {
@@ -188,6 +159,12 @@ int main(int argc, char* argv[])
             }
 
             ObjectManager::updateAll();
+            CharacterController::update(firing);
+
+            // 移動後の位置で接触を判定し、描画前に削除する
+            EffectSystem::update();
+            CollisionSystem::update();
+            ObjectManager::removeGarbage();
 
             // シーンの描画
             const Camera* camera      = ObjectManager::getMainCamera();
@@ -195,33 +172,66 @@ int main(int argc, char* argv[])
             const float clearColor[4] = {background.x, background.y, background.z, 1.0f};
 
             mainTarget.begin(clearColor);
-            const auto* ssr          = settings.ssr && camera && !ObjectManager::getModels().empty() ? &reflections : nullptr;
-            const uint64_t triangles = ObjectManager::drawAll(ssr);
+            SceneRenderer::drawAll();
             mainTarget.end();
 
             // 画面効果の合成とUIの描画
-            if(bloomReady) bloom.composite(settings.bloom, ssr);
-            if(camera) overlay.draw(FrameController::getCurrentFps(), triangles, *camera, settings, controller.player());
+            if(bloomReady) bloom.composite(settings.bloom, SceneRenderer::hasReflections());
+            if(camera) overlay.draw(*camera, settings, CharacterController::player());
             DirectXManager::present();
 
             FrameController::endFrame();
         }
     }
 
-    // 終了処理
-    reflections = {};
-    overlay     = {};
-    bloom       = {};
-    ObjectManager::cleanupAll();
-    mainTarget.cleanup();
-    Window::cleanup();
-    DirectXManager::cleanup();
+    return EXIT_SUCCESS;
+}
 
-    // COMの終了処理
+// -------------------------------------------------------------------
+// メイン
+// -------------------------------------------------------------------
+int main(int argc, char* argv[])
+{
+    DUMP(L"=============================== START ===============================");
+
+    // 終了時に未解放のメモリを出力する(NEW は確保元のファイル名と行番号も記録)
+    LEAKCHECK();
+
+    // WIC用にCOMを初期化
+    const HRESULT comResult = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    if(FAILED(comResult) && comResult != RPC_E_CHANGED_MODE)
+    {
+        DEBUGBREAK(L"エラー:COMの初期化に失敗しました");
+        return EXIT_FAILURE;
+    }
+
+    int result = EXIT_FAILURE;
+    try
+    {
+        result = run(argc, argv);
+    }
+    catch(const std::exception& error)
+    {
+        OutputDebugStringA(error.what());
+    }
+    catch(...)
+    {
+        OutputDebugStringW(L"予期しないエラーで終了しました。");
+    }
+
+    // ローカルの描画リソースが破棄された後に共有リソースを解放する
+    SceneRenderer::cleanup();
+    CollisionSystem::cleanup();
+    EffectSystem::cleanup();
+    ObjectManager::cleanupAll();
+    ModelCache::releaseAllResources();
+    DirectXManager::cleanup();
+    Window::cleanup();
+
     if(SUCCEEDED(comResult))
     {
         CoUninitialize();
     }
 
-    return sceneLoaded ? EXIT_SUCCESS : EXIT_FAILURE;
+    return result;
 }

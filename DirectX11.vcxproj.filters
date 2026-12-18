@@ -11,6 +11,9 @@
     <Filter Include="Source\Display">
       <UniqueIdentifier>{73ec84cb-6d39-47da-a1fe-8d52c46e7bcd}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source\Control">
+      <UniqueIdentifier>{AB364B39-7523-43C7-BF74-3732BE3688C7}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Source\Scene">
       <UniqueIdentifier>{423efd43-6d8d-47b6-8052-d657a611b359}</UniqueIdentifier>
     </Filter>
@@ -31,11 +34,17 @@
     <ClCompile Include="Source\Scene\BaseObject.cpp">
       <Filter>Source\Scene</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Scene\ObjectManager.cpp">
-      <Filter>Source\Scene</Filter>
+    <ClCompile Include="Source\Control\ModelCache.cpp">
+      <Filter>Source\Control</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Scene\ResourceCache.cpp">
-      <Filter>Source\Scene</Filter>
+    <ClCompile Include="Source\Display\SceneRenderer.cpp">
+      <Filter>Source\Display</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Control\ObjectManager.cpp">
+      <Filter>Source\Control</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Control\ResourceCache.cpp">
+      <Filter>Source\Control</Filter>
     </ClCompile>
     <ClCompile Include="Source\Scene\Camera.cpp">
       <Filter>Source\Scene</Filter>
@@ -49,20 +58,20 @@
     <ClCompile Include="Source\Scene\Light.cpp">
       <Filter>Source\Scene</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Scene\LightBuffer.cpp">
-      <Filter>Source\Scene</Filter>
+    <ClCompile Include="Source\Display\LightBuffer.cpp">
+      <Filter>Source\Display</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Scene\ShadowMap.cpp">
-      <Filter>Source\Scene</Filter>
+    <ClCompile Include="Source\Display\ShadowMap.cpp">
+      <Filter>Source\Display</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Scene\DepthMap.cpp">
-      <Filter>Source\Scene</Filter>
+    <ClCompile Include="Source\Display\DepthMap.cpp">
+      <Filter>Source\Display</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Scene\EffectSystem.cpp">
-      <Filter>Source\Scene</Filter>
+    <ClCompile Include="Source\Utility\CollisionSystem.cpp">
+      <Filter>Source\Utility</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Scene\EffectRenderer.cpp">
-      <Filter>Source\Scene</Filter>
+    <ClCompile Include="Source\Display\EffectSystem.cpp">
+      <Filter>Source\Display</Filter>
     </ClCompile>
     <ClCompile Include="Source\Scene\Model.cpp">
       <Filter>Source\Scene</Filter>
@@ -82,8 +91,8 @@
     <ClCompile Include="Source\Utility\PathRegister.cpp">
       <Filter>Source\Utility</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Scene\SceneBuilder.cpp">
-      <Filter>Source\Scene</Filter>
+    <ClCompile Include="Source\Control\SceneBuilder.cpp">
+      <Filter>Source\Control</Filter>
     </ClCompile>
     <ClCompile Include="Source\Scene\NormalMapModel.cpp">
       <Filter>Source\Scene</Filter>
@@ -97,14 +106,14 @@
     <ClCompile Include="Source\Scene\SkinnedModel.cpp">
       <Filter>Source\Scene</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Scene\StreetCollision.cpp">
-      <Filter>Source\Scene</Filter>
-    </ClCompile>
     <ClCompile Include="Source\Scene\Character.cpp">
       <Filter>Source\Scene</Filter>
     </ClCompile>
-    <ClCompile Include="Source\Scene\CharacterController.cpp">
-      <Filter>Source\Scene</Filter>
+    <ClCompile Include="Source\Control\CharacterController.cpp">
+      <Filter>Source\Control</Filter>
+    </ClCompile>
+    <ClCompile Include="Source\Control\CameraController.cpp">
+      <Filter>Source\Control</Filter>
     </ClCompile>
     <ClCompile Include="Source\Scene\PrimitiveModel.cpp">
       <Filter>Source\Scene</Filter>
@@ -132,11 +141,17 @@
     <ClInclude Include="Source\Scene\BaseObject.h">
       <Filter>Source\Scene</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Scene\ObjectManager.h">
-      <Filter>Source\Scene</Filter>
+    <ClInclude Include="Source\Control\ModelCache.h">
+      <Filter>Source\Control</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Scene\ResourceCache.h">
-      <Filter>Source\Scene</Filter>
+    <ClInclude Include="Source\Display\SceneRenderer.h">
+      <Filter>Source\Display</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Control\ObjectManager.h">
+      <Filter>Source\Control</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Control\ResourceCache.h">
+      <Filter>Source\Control</Filter>
     </ClInclude>
     <ClInclude Include="Source\Scene\Camera.h">
       <Filter>Source\Scene</Filter>
@@ -153,23 +168,26 @@
     <ClInclude Include="Source\Scene.h">
       <Filter>Source</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Control.h">
+      <Filter>Source</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Scene\Light.h">
       <Filter>Source\Scene</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Scene\LightBuffer.h">
-      <Filter>Source\Scene</Filter>
+    <ClInclude Include="Source\Display\LightBuffer.h">
+      <Filter>Source\Display</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Scene\ShadowMap.h">
-      <Filter>Source\Scene</Filter>
+    <ClInclude Include="Source\Display\ShadowMap.h">
+      <Filter>Source\Display</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Scene\DepthMap.h">
-      <Filter>Source\Scene</Filter>
+    <ClInclude Include="Source\Display\DepthMap.h">
+      <Filter>Source\Display</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Scene\EffectSystem.h">
-      <Filter>Source\Scene</Filter>
+    <ClInclude Include="Source\Utility\CollisionSystem.h">
+      <Filter>Source\Utility</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Scene\EffectRenderer.h">
-      <Filter>Source\Scene</Filter>
+    <ClInclude Include="Source\Display\EffectSystem.h">
+      <Filter>Source\Display</Filter>
     </ClInclude>
     <ClInclude Include="Source\Scene\Model.h">
       <Filter>Source\Scene</Filter>
@@ -186,6 +204,9 @@
     <ClInclude Include="Source\Display\FrameOverlay.h">
       <Filter>Source\Display</Filter>
     </ClInclude>
+    <ClInclude Include="Source\Utility\MemoryPool.h">
+      <Filter>Source\Utility</Filter>
+    </ClInclude>
     <ClInclude Include="Source\Utility\Timer.h">
       <Filter>Source\Utility</Filter>
     </ClInclude>
@@ -201,8 +222,8 @@
     <ClInclude Include="Source\Utility\TexturePathResolver.h">
       <Filter>Source\Utility</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Scene\SceneBuilder.h">
-      <Filter>Source\Scene</Filter>
+    <ClInclude Include="Source\Control\SceneBuilder.h">
+      <Filter>Source\Control</Filter>
     </ClInclude>
     <ClInclude Include="Source\Scene\NormalMapModel.h">
       <Filter>Source\Scene</Filter>
@@ -216,14 +237,14 @@
     <ClInclude Include="Source\Scene\SkinnedModel.h">
       <Filter>Source\Scene</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Scene\StreetCollision.h">
-      <Filter>Source\Scene</Filter>
-    </ClInclude>
     <ClInclude Include="Source\Scene\Character.h">
       <Filter>Source\Scene</Filter>
     </ClInclude>
-    <ClInclude Include="Source\Scene\CharacterController.h">
-      <Filter>Source\Scene</Filter>
+    <ClInclude Include="Source\Control\CharacterController.h">
+      <Filter>Source\Control</Filter>
+    </ClInclude>
+    <ClInclude Include="Source\Control\CameraController.h">
+      <Filter>Source\Control</Filter>
     </ClInclude>
     <ClInclude Include="Source\Scene\PrimitiveModel.h">
       <Filter>Source\Scene</Filter>

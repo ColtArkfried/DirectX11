@@ -1,4 +1,6 @@
 ﻿#include "../Scene.h"
+#include "../Control.h"
+#include "../Display.h"
 #include "../Device.h"
 
 namespace

@@ -362,7 +362,7 @@ HRESULT DirectXManager::compileShader(const WString& path, const String& entryPo
     if(FAILED(hr) && errorBlob)
     {
         const char* error = static_cast<const char*>(errorBlob->GetBufferPointer());
-        Utility::outputDebugText(Utility::toDebugText(error).c_str());
+        OutputDebugStringA(error);
     }
 
     return hr;

@@ -20,6 +20,7 @@ namespace Ark
             eLight,          // ライト
             eCamera,         // カメラ
             eSkybox,         // 天球
+            eCharacter,      // キャラクター
             eModel,          // 3Dモデル
         };
 

@@ -42,15 +42,14 @@ bool Bloom::setup(IDXGISwapChain* swapChain, RenderTarget& scene)
     sampler.ComparisonFunc = D3D11_COMPARISON_NEVER;
     if(FAILED(device->CreateSamplerState(&sampler, mSampler.GetAddressOf()))) return false;
 
-    const WString path = L"Shader/Bloom.hlsl";
     ComPtr<ID3DBlob> vs;
-    if(FAILED(DirectXManager::compileShader(path, "VS_Main", "vs_5_0", vs.GetAddressOf())) ||
+    if(FAILED(DirectXManager::compileShader(SHADER_PATH, "VS_Main", "vs_5_0", vs.GetAddressOf())) ||
        FAILED(device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, mVertex.GetAddressOf()))) return false;
 
     const auto compile = [&](const char* entry, ComPtr<ID3D11PixelShader>& shader)
     {
         ComPtr<ID3DBlob> ps;
-        return SUCCEEDED(DirectXManager::compileShader(path, entry, "ps_5_0", ps.GetAddressOf())) &&
+        return SUCCEEDED(DirectXManager::compileShader(SHADER_PATH, entry, "ps_5_0", ps.GetAddressOf())) &&
             SUCCEEDED(device->CreatePixelShader(ps->GetBufferPointer(), ps->GetBufferSize(), nullptr, shader.GetAddressOf()));
     };
     if(!compile("Extract", mExtract) || !compile("Horizontal", mHorizontal) ||
@@ -64,7 +63,7 @@ bool Bloom::setup(IDXGISwapChain* swapChain, RenderTarget& scene)
 // -------------------------------------------------------------------
 // ブルームの合成
 // -------------------------------------------------------------------
-void Bloom::composite(bool enabled, const ScreenReflections* reflections) const
+void Bloom::composite(bool enabled, bool useReflections) const
 {
     auto context = DirectXManager::getContext();
     context->IASetInputLayout(nullptr);
@@ -73,7 +72,7 @@ void Bloom::composite(bool enabled, const ScreenReflections* reflections) const
     context->RSSetViewports(1, &mFull);
 
     // スクリーンスペース反射の合成
-    auto* scene = reflections ? reflections->composite(context.Get(), mScene.Get()) : mScene.Get();
+    auto* scene = useReflections ? ScreenReflections::composite(context.Get(), mScene.Get()) : mScene.Get();
     context->PSSetSamplers(0, 1, mSampler.GetAddressOf());
 
     // 次のパスで入力を描画先として再利用できるよう、読み書きのバインドを解除する

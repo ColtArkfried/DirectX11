@@ -1,5 +1,8 @@
 ﻿#include "../Scene.h"
+#include "../Control.h"
 #include "../Utility.h"
+#include "../Display.h"
+#include <stdexcept>
 #include <algorithm>
 #include <cmath>
 
@@ -11,14 +14,26 @@ Character::Character(Model& model, const CharacterSettings& settings)
     , mSkinned(dynamic_cast<SkinnedModel*>(&model))
     , mSettings(settings)
 {
-    mSpawn  = model.getPosition();
-    mFacing = XMScalarModAngle(model.getRotation().y - (mSkinned ? XM_PI : 0.0f));
+    setType(ObjectType::eCharacter);
+}
+
+// -------------------------------------------------------------------
+// モデルの配置とメッシュから初期位置と判定範囲を求める
+// -------------------------------------------------------------------
+void Character::setup(void)
+{
+    auto& model = mModel;
+    if(model.mCharacter) throw std::logic_error("Character already attached");
+
+    model.mCharacter = this;
+    mSpawn           = model.getPosition();
+    mFacing          = XMScalarModAngle(model.getRotation().y - (mSkinned ? XM_PI : 0.0f));
 
     // 補正は移動方向とカメラの初期角度を決めた後に適用する
-    if(settings.modelYaw != 0.0f)
+    if(mSettings.modelYaw != 0.0f)
     {
         auto rotation = model.getRotation();
-        rotation.y += settings.modelYaw;
+        rotation.y += mSettings.modelYaw;
         model.setRotation(rotation);
     }
 
@@ -35,30 +50,14 @@ Character::Character(Model& model, const CharacterSettings& settings)
         }
 
         const auto& scale = model.getScale();
-        mRadiusX      = std::abs(scale.x) * box.Extents.x;
-        mRadiusZ      = std::abs(scale.z) * box.Extents.z;
-        mFocusHeight  = std::abs(scale.y) * box.Extents.y;
-        mHeight       = 2.0f * mFocusHeight;
-        mOriginHeight = mFocusHeight - scale.y * box.Center.y;
-        place(mSpawn);
+        mRadiusX          = std::abs(scale.x) * box.Extents.x;
+        mRadiusZ          = std::abs(scale.z) * box.Extents.z;
+        mFocusHeight      = std::abs(scale.y) * box.Extents.y;
+        mHeight           = 2.0f * mFocusHeight;
+        mOriginHeight     = mFocusHeight - scale.y * box.Center.y;
     }
-}
 
-// -------------------------------------------------------------------
-// 機体とレイの交差判定
-// -------------------------------------------------------------------
-bool Character::intersectFlightBody(FXMVECTOR start, FXMVECTOR direction, float& distance) const
-{
-    // 機体のローカル座標で当たり判定
-    const auto& rotation = mModel.getRotation();
-    const auto inverse   = Utility::inverseRotation(XMMatrixRotationRollPitchYaw(rotation.x, rotation.y, rotation.z));
-    const auto center    = XMLoadFloat3(&mModel.getPosition()) + XMVectorSet(0, mFocusHeight - mOriginHeight, 0, 0);
-    BoundingBox body;
-    body.Center  = {};
-    body.Extents = {mRadiusX, mFocusHeight, mRadiusZ};
-
-    return body.Intersects(XMVector3TransformNormal(start - center, inverse),
-        XMVector3TransformNormal(direction, inverse), distance);
+    place(mSpawn);
 }
 
 // -------------------------------------------------------------------
@@ -87,6 +86,7 @@ bool Character::submit(const CharacterCommand& command)
     if(!std::isfinite(command.throttle) || !std::isfinite(command.bank)) return false;
 
     mPending = command;
+    mPending->throttle = std::clamp(command.throttle, 0.0f, 3.0f);
     return true;
 }
 
@@ -105,19 +105,33 @@ XMFLOAT3 Character::feet() const
 // -------------------------------------------------------------------
 void Character::place(const XMFLOAT3& feet)
 {
+    mPosition = feet;
+    mIsDirty  = false;
     mModel.setPosition({feet.x, feet.y + mOriginHeight, feet.z});
 }
 
 // -------------------------------------------------------------------
 // キャラクターの初期配置
 // -------------------------------------------------------------------
-bool Character::setup(const StreetCollision* streets)
+bool Character::spawn(bool city)
 {
-    // 復帰地点の高さ補正
-    if(streets && !mSettings.flight)
+    mCity = city;
+
+    // 追尾を始める前の姿勢と巡航速度
+    if(mSettings.flight)
     {
-        mSpawn.y = streets->groundAt(mSpawn, 0.0f);
-        if(mSpawn.y < -10 || streets->blocked(mSpawn)) return false;
+        const auto& flight = SceneBuilder::getFlightSettings();
+        mFlightSpeed       = flight.enabled ? flight.cruiseSpeed : 0.0f;
+        mTurnRate          = 0.0f;
+        mPitchRate         = 0.0f;
+        XMStoreFloat4(&mFlightOrientation, XMQuaternionRotationRollPitchYaw(mModel.getRotation().x, mFacing, 0));
+    }
+
+    // 復帰地点の高さ補正
+    if(city && !mSettings.flight)
+    {
+        mSpawn.y = CollisionSystem::groundAt(mSpawn, 0.0f);
+        if(mSpawn.y < -10 || CollisionSystem::blocked(mSpawn)) return false;
     }
 
     place(mSpawn);
@@ -125,9 +139,45 @@ bool Character::setup(const StreetCollision* streets)
 }
 
 // -------------------------------------------------------------------
+// 操作命令を受け取り、モデルより先に位置を更新
+// -------------------------------------------------------------------
+void Character::update(void)
+{
+    if(!mModel.getProcessFlag() || mModel.getDeleteFlag()) return;
+
+    // BaseObject から指定された位置は足元として反映する
+    if(mIsDirty) place(mPosition);
+    else mPosition = feet();
+    if(!isControlled()) return;
+
+    const float dt   = Display::FrameController::getSimulationDeltaTime();
+    bool attack      = false;
+    const auto input = CharacterController::command(*this, dt, attack);
+    move(dt, input);
+
+    if(isEnemy())
+    {
+        const bool fire = attack && SceneBuilder::getFlightSettings().enabled;
+        updateWeapons(dt, attack, false, fire ? CharacterController::player() : nullptr);
+    }
+}
+
+// -------------------------------------------------------------------
+// モデルと追尾中のミサイルから参照を外す
+// -------------------------------------------------------------------
+void Character::cleanup(void)
+{
+    if(mModel.mCharacter != this) return;
+
+    CharacterController::forget(&mModel);
+    EffectSystem::forgetTarget(this);
+    mModel.mCharacter = nullptr;
+}
+
+// -------------------------------------------------------------------
 // キャラクターの移動とモーション更新
 // -------------------------------------------------------------------
-void Character::update(float dt, const CharacterCommand& input, const StreetCollision* streets)
+void Character::move(float dt, const CharacterCommand& input)
 {
     using Motion = SkinnedModel::Motion;
 
@@ -142,15 +192,28 @@ void Character::update(float dt, const CharacterCommand& input, const StreetColl
     {
         // 進行方向と速度を分離し、停止中も機首を動かせるようにする
         const float length = std::hypot(command.x, command.y, command.z);
+        mFlightVelocity    = {};
 
         if(length > 0.0f)
         {
-            const float step = (run ? 24.0f : 8.0f) * std::clamp(command.throttle, 0.0f, 3.0f) * dt / length;
-            position.x += command.x * step;
-            position.y += command.y * step;
-            position.z += command.z * step;
+            const float speed = (run ? 24.0f : 8.0f) * command.throttle;
+            const auto start  = XMLoadFloat3(&position);
+            const auto axis   = XMVectorSet(command.x, command.y, command.z, 0);
+            auto next         = start + axis * (speed * dt / length);
+
+            // 境界に沿う方向の移動は残す
+            const auto& bounds = SceneBuilder::getFlightSettings().mapHalfExtents;
+            if(bounds)
+            {
+                const auto limit = XMLoadFloat3(&*bounds);
+                next             = XMVectorClamp(next, -limit, limit);
+            }
+
+            if(dt > 0.0f) XMStoreFloat3(&mFlightVelocity, (next - start) / dt);
+            XMStoreFloat3(&position, next);
             place(position);
-            mFacing = moving ? std::atan2(command.x, command.z) : 0.0f;
+
+            mFacing           = moving ? std::atan2(command.x, command.z) : 0.0f;
             const float pitch = -std::atan2(command.y, std::hypot(command.x, command.z));
             mModel.setRotation(pitch, mFacing + mSettings.modelYaw + (mSkinned ? XM_PI : 0.0f), command.bank);
         }
@@ -163,11 +226,11 @@ void Character::update(float dt, const CharacterCommand& input, const StreetColl
     {
         const float heading = std::atan2(command.x, command.z);
         const float turn    = XMScalarModAngle(heading - mFacing);
-        mFacing = XMScalarModAngle(mFacing + std::clamp(turn, -dt * 12.0f, dt * 12.0f));
-        const float travel = (run ? 4.6f : 1.65f) * dt;
+        mFacing             = XMScalarModAngle(mFacing + std::clamp(turn, -dt * 12.0f, dt * 12.0f));
+        const float travel  = (run ? 4.6f : 1.65f) * dt;
         position.x += std::sin(heading) * travel;
         position.z += std::cos(heading) * travel;
-        if(streets) position = streets->slide(previous, position);
+        if(mCity) position = CollisionSystem::slide(previous, position);
     }
 
     // 空中での再ジャンプを防ぐ
@@ -182,56 +245,9 @@ void Character::update(float dt, const CharacterCommand& input, const StreetColl
     mVelocity -= 12.0f * dt;
 
     // 接地中だけ足元から一段分の高さまで上面に乗れるようにする
-    const float stepHeight = moving && mAirTime == 0.0f && mVelocity <= 0.0f ? StreetCollision::STEP_HEIGHT : 0.0f;
+    const float stepHeight = moving && mAirTime == 0.0f && mVelocity <= 0.0f ? CollisionSystem::STEP_HEIGHT : 0.0f;
 
-    // 水平な床と直方体の上面に着地し、側面では水平移動だけを押し戻す
-    float ground = streets ? streets->groundAt({position.x, oldY, position.z}, mAirTime > 0 ? 0.01f : StreetCollision::STEP_HEIGHT) : -1000.0f;
-
-    // 補正した機体の向きに合わせ、水平面の判定幅と奥行きを求める
-    float radiusX = mRadiusX;
-    float radiusZ = mRadiusZ;
-
-    if(mSettings.modelYaw != 0.0f)
-    {
-        const float yaw    = mFacing + mSettings.modelYaw;
-        const float sine   = std::abs(std::sin(yaw));
-        const float cosine = std::abs(std::cos(yaw));
-        radiusX = cosine * mRadiusX + sine * mRadiusZ;
-        radiusZ = sine * mRadiusX + cosine * mRadiusZ;
-    }
-
-    for(const auto* model : ObjectManager::getModels())
-    {
-        const auto* part = dynamic_cast<const PrimitiveModel*>(model);
-        if(!part || part->isCharacter() || !part->getProcessFlag() || part->getDeleteFlag()) continue;
-
-        const auto& center = part->getPosition();
-        const auto& scale  = part->getScale();
-        const float halfX  = std::abs(scale.x) * 0.5f;
-        const float halfZ  = std::abs(scale.z) * 0.5f;
-        const float dx     = position.x - center.x;
-        const float dz     = position.z - center.z;
-
-        if(part->isFloor())
-        {
-            if(std::abs(dx) <= halfX && std::abs(dz) <= halfZ)
-                ground = (std::max)(ground, center.y);
-            continue;
-        }
-
-        if(!part->isCube()) continue;
-        const float top    = center.y + std::abs(scale.y) * 0.5f;
-        const float bottom = 2.0f * center.y - top;
-        const float px     = halfX + radiusX - std::abs(dx);
-        const float pz     = halfZ + radiusZ - std::abs(dz);
-        if(px <= 0 || pz <= 0) continue;
-        if(oldY + stepHeight >= top - 0.001f) ground = (std::max)(ground, top);
-        else if(position.y + mHeight > bottom)
-        {
-            if(px < pz) position.x += std::copysign(px, dx);
-            else position.z += std::copysign(pz, dz);
-        }
-    }
+    float ground = CollisionSystem::resolveGround(*this, position, oldY, stepHeight, mCity);
 
     // 落下時の復帰処理
     if(position.y < -10.0f)
@@ -266,4 +282,207 @@ void Character::update(float dt, const CharacterCommand& input, const StreetColl
     place(position);
     mModel.setRotation(0, mFacing + (mSkinned ? XM_PI : 0.0f) + mSettings.modelYaw, 0);
     if(mSkinned) mSkinned->animate(motion, dt);
+}
+
+// -------------------------------------------------------------------
+// ブースト残量と飛行速度を更新し、操縦入力から機体の姿勢を求める
+// -------------------------------------------------------------------
+CharacterCommand Character::steer(float dt, const FlightInput& input, const Character* enemy)
+{
+    const auto& flight = SceneBuilder::getFlightSettings();
+    if(input.switchWeapon) mUseMissiles = !mUseMissiles;
+
+    // 残量がなくなったらShiftを離して回復を待つ
+    if(!input.boost && mBoostCharge >= 0.2f) mBoostEmpty = false;
+    const bool boost = input.boost && !input.brake && !mBoostEmpty;
+    if(boost)
+    {
+        mBoostCharge = (std::max)(0.0f, mBoostCharge - dt / flight.boostDuration);
+        if(mBoostCharge <= 0.00001f)
+        {
+            mBoostCharge = 0.0f;
+            mBoostEmpty  = true;
+        }
+    }
+    else
+    {
+        mBoostCharge = (std::min)(1.0f, mBoostCharge + dt / flight.boostRecovery);
+    }
+
+    // 加速と減速
+    const float target = input.brake ? flight.minSpeed : boost ? flight.boostSpeed :
+        input.accelerate ? flight.maxSpeed : flight.cruiseSpeed;
+    mFlightSpeed += (target - mFlightSpeed) * (1.0f - std::exp(-(input.brake ? 5.0f : 2.5f) * dt));
+    if(std::abs(target - mFlightSpeed) < 0.008f) mFlightSpeed = target;
+
+    // 減速、巡航、加速、ブーストの各区間で旋回速度を補間
+    float turnLimit  = 0.9f;
+    float pitchLimit = 1.1f;
+    if(flight.enabled)
+    {
+        const auto rate = [&](float low, float high, float start, float end)
+        {
+            const float t = std::clamp((mFlightSpeed - low) / (high - low), 0.0f, 1.0f);
+            return XMConvertToRadians(std::lerp(start, end, t));
+        };
+
+        if(mFlightSpeed <= flight.cruiseSpeed)
+        {
+            turnLimit = rate(flight.minSpeed, flight.cruiseSpeed, flight.maxTurnSpeed, flight.cruiseTurnSpeed);
+        }
+        else if(mFlightSpeed <= flight.maxSpeed)
+        {
+            turnLimit = rate(flight.cruiseSpeed, flight.maxSpeed, flight.cruiseTurnSpeed, flight.fastTurnSpeed);
+        }
+        else
+        {
+            turnLimit = rate(flight.maxSpeed, flight.boostSpeed, flight.fastTurnSpeed, flight.minTurnSpeed);
+        }
+        pitchLimit = turnLimit;
+    }
+
+    const float turn   = (flight.enabled ? turnLimit : 0.8f) * input.stick.x;
+    const float pitch  = (flight.enabled ? pitchLimit : 1.05f) * input.stick.y;
+    const auto current = XMLoadFloat4(&mFlightOrientation);
+    const auto basis   = XMMatrixRotationQuaternion(current);
+    mTracking          = enemy != nullptr;
+    if(!enemy) mTargetId.clear();
+    XMVECTOR attitude  = current;
+
+    if(mTracking)
+    {
+        // 背面飛行でも最短の向きに旋回し、速度ごとの上限を守る
+        const auto desired = XMVector3Normalize(enemy->flightCenter() - flightCenter());
+        const float angle  = XMVectorGetX(XMVector3AngleBetweenNormals(basis.r[2], desired));
+        auto axis          = XMVector3Cross(basis.r[2], desired);
+        if(XMVectorGetX(XMVector3LengthSq(axis)) < 0.000001f) axis = basis.r[1];
+
+        const float step        = (std::min)(angle, turnLimit * dt);
+        const auto turnToTarget = XMQuaternionRotationAxis(axis, step);
+
+        attitude   = XMQuaternionNormalize(XMQuaternionMultiply(current, turnToTarget));
+        mTurnRate  = 0.0f;
+        mPitchRate = 0.0f;
+    }
+    else
+    {
+        // 手動操縦は機体のローカル軸で回転
+        const float turnDemand  = std::clamp(turn + input.mouse.x, -turnLimit, turnLimit);
+        const float pitchDemand = std::clamp(pitch + input.mouse.y, -pitchLimit, pitchLimit);
+
+        mTurnRate += (turnDemand - mTurnRate) * (1.0f - std::exp(-2.6f * dt));
+        mPitchRate += (pitchDemand - mPitchRate) * (1.0f - std::exp(-3.3f * dt));
+
+        mTurnRate  = std::clamp(mTurnRate, -turnLimit, turnLimit);
+        mPitchRate = std::clamp(mPitchRate, -pitchLimit, pitchLimit);
+
+        const auto step = XMQuaternionRotationRollPitchYaw(mPitchRate * dt, mTurnRate * dt, 0);
+        attitude        = XMQuaternionNormalize(XMQuaternionMultiply(step, current));
+    }
+    XMStoreFloat4(&mFlightOrientation, attitude);
+
+    // 機体の傾きを計算(背面飛行を含む)
+    const auto axes = XMMatrixRotationQuaternion(attitude);
+    XMFLOAT3 forward;
+    XMStoreFloat3(&forward, axes.r[2]);
+
+    const float yaw  = std::atan2(forward.x, forward.z);
+    const auto right = XMVectorSet(std::cos(yaw), 0, -std::sin(yaw), 0);
+    const auto up    = XMVector3Cross(axes.r[2], right);
+    const float roll = std::atan2(XMVectorGetX(XMVector3Dot(axes.r[0], up)), XMVectorGetX(XMVector3Dot(axes.r[0], right)));
+    const float bank = std::clamp(0.75f * mTurnRate, -0.95f, 0.95f);
+    return {forward.x, forward.z, false, false, forward.y, mFlightSpeed / 8.0f, roll - bank};
+}
+
+// -------------------------------------------------------------------
+// ミサイルの捕捉と発射、フレアの展開
+// -------------------------------------------------------------------
+void Character::updateWeapons(float dt, bool firing, bool flare, const Character* target)
+{
+    const auto& flight = SceneBuilder::getFlightSettings();
+    const auto origin  = flightCenter();
+    const auto& rot    = mModel.getRotation();
+    const auto axes    = XMMatrixRotationRollPitchYaw(rot.x, facing(), rot.z);
+
+    mMissileDelay = (std::max)(0.0f, mMissileDelay - dt);
+    mFlareDelay   = (std::max)(0.0f, mFlareDelay - dt);
+    mFlareTime    = (std::max)(0.0f, mFlareTime - dt);
+    mLocked       = false;
+
+    if(flare && mFlareDelay <= 0.0f)
+    {
+        EffectSystem::deployFlares(origin, axes);
+        mFlareDelay = flight.flareReload;
+        mFlareTime  = 1.4f;
+    }
+
+    // 自機は捕捉円で選択済み。敵機は機首方向で判定
+    if(target)
+    {
+        mLocked = true;
+        if(isEnemy())
+        {
+            const auto delta     = target->flightCenter() - origin;
+            const float distance = XMVectorGetX(XMVector3Length(delta));
+            mLocked              = distance > 0.001f && distance <= flight.missileRange &&
+                XMVectorGetX(XMVector3Dot(axes.r[2], delta)) >= distance * std::cos(XMConvertToRadians(20.0f)) &&
+                CollisionSystem::clearFlightPath(origin, delta / distance, distance);
+        }
+
+        if(firing && mLocked && mMissileDelay <= 0.0f &&
+           EffectSystem::launchMissile(origin, axes.r[2], *target))
+        {
+            mMissileDelay = isEnemy() ? 8.0f : flight.missileReload;
+            firing        = false;
+        }
+    }
+
+    // ミサイル選択中も機銃の再装填は進める
+    updateLasers(dt, firing && !mUseMissiles);
+}
+
+// -------------------------------------------------------------------
+// レーザーの発射と再装填
+// -------------------------------------------------------------------
+void Character::updateLasers(float dt, bool firing)
+{
+    constexpr float INTERVAL    = 0.17f;
+    constexpr float RELOAD_TIME = 2.5f;
+
+    // 発射入力がなくても再装填を進める
+    if(mFireDelay > 0.0f) mFireDelay -= dt;
+
+    // 残り時間の丸め誤差だけで次のフレームまで待たない
+    if(mFireDelay > 0.00001f) return;
+    if(mRounds == 0) mRounds = 2 * Character::ROUNDS_PER_WING;
+
+    if(!firing)
+    {
+        mFireDelay = 0.0f;
+        return;
+    }
+
+    // クリックを離しても次に発射する翼は変えない
+    const float side     = mRounds % 2 == 0 ? -1.0f : 1.0f;
+    const auto& rotation = mModel.getRotation();
+    const auto axes      = XMMatrixRotationRollPitchYaw(rotation.x, facing(), rotation.z);
+    const auto center    = XMLoadFloat3(&mModel.getPosition()) + XMVectorSet(0, focusHeight() - mOriginHeight, 0, 0);
+    const auto wing      = center + axes.r[0] * (side * mRadiusX * 0.78f);
+    if(!EffectSystem::launchLaser(wing + axes.r[2] * (mRadiusZ * 0.18f), axes.r[2],
+        isEnemy() ? ProjectileSide::Enemy : ProjectileSide::Player))
+    {
+        mFireDelay = 0.0f;
+        return;
+    }
+
+    if(--mRounds == 0) mFireDelay = RELOAD_TIME;
+    else mFireDelay += INTERVAL;
+}
+
+// -------------------------------------------------------------------
+// キャラクターと描画モデルが共に処理対象か確認
+// -------------------------------------------------------------------
+bool Character::isActive() const
+{
+    return getProcessFlag() && !getDeleteFlag() && mModel.getProcessFlag() && !mModel.getDeleteFlag();
 }

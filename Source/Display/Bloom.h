@@ -1,10 +1,5 @@
 ﻿#pragma once
 
-namespace Ark::Display
-{
-    class ScreenReflections;
-}
-
 #include "RenderTarget.h"
 
 namespace Ark::Display
@@ -14,9 +9,12 @@ namespace Ark::Display
     {
     public:
         bool setup(IDXGISwapChain* swapChain, RenderTarget& scene);
-        void composite(bool enabled, const ScreenReflections* reflections) const;
+        void composite(bool enabled, bool useReflections) const;
 
     private:
+
+        static constexpr const wchar_t* SHADER_PATH = L"Shader/Bloom.hlsl";
+
         struct Surface
         {
             ComPtr<ID3D11RenderTargetView> target;

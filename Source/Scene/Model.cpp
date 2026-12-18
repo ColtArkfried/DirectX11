@@ -1,8 +1,10 @@
-﻿#include "../Common.h"
+﻿#include <stdexcept>
+#include "../Common.h"
 #include "../Utility.h"
 #include "../Display.h"
 #include "../Device.h"
 #include "../Scene.h"
+#include "../Control.h"
 #include <cmath>
 using Device::DirectXManager;
 
@@ -16,6 +18,7 @@ Model::Model(void)
 
     // モデルとして設定
     setType(ObjectType::eModel);
+    EffectSystem::track(this);
 }
 
 // -------------------------------------------------------------------
@@ -23,7 +26,9 @@ Model::Model(void)
 // -------------------------------------------------------------------
 Model::~Model(void)
 {
-
+    // 接触履歴とエフェクトの対象から外す
+    CollisionSystem::forget(this);
+    EffectSystem::forget(this);
 }
 
 // -------------------------------------------------------------------
@@ -33,7 +38,7 @@ void Model::setup(void)
 {
     if(!DirectXManager::createConstantBuffer(mConstantBuffer.ReleaseAndGetAddressOf()))
     {
-        DEBUGBREAK(L"エラー:定数バッファの作成に失敗しました");
+        throw std::runtime_error("エラー:定数バッファの作成に失敗しました");
     }
 }
 

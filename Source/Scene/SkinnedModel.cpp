@@ -1,4 +1,5 @@
 ﻿#include "../Scene.h"
+#include "../Control.h"
 #include "../Utility.h"
 #include "../Display.h"
 #include <assimp/Importer.hpp>

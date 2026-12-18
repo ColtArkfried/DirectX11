@@ -1,7 +1,7 @@
 ﻿#include "../Utility.h"
 #include "../Device.h"
 #include "../Scene.h"
-#include "../Display.h"
+#include "../Control.h"
 
 #include <cmath>
 #include <filesystem>
@@ -12,330 +12,9 @@
 #include <assimp/scene.h>        // 読み込んだデータ構造 (aiScene, aiMesh など)
 #include <assimp/postprocess.h>  // 読み込み時のフラグ (aiProcess_...)
 
-// -------------------------------------------------------------------
-// スタティックメンバー(オブジェクト管理)
-// -------------------------------------------------------------------
-namespace
-{
-    LightBuffer lightBuffer;
-    ShadowMap shadowMap;
-    ShadowMap nearShadowMap;
-    ShadowMap flashlightMap;
-    DepthMap cameraDepth;
-    EffectSystem effects;
-    EffectRenderer effectRenderer;
-}
-
-std::vector<BaseObject*>                       ObjectManager::mAllObjects;
-std::vector<Camera*>                           ObjectManager::mCameras;
-std::vector<Light*>                            ObjectManager::mLights;
-std::vector<Skybox*>                           ObjectManager::mSkyboxes;
-std::vector<Model*>                            ObjectManager::mModels;
-std::unordered_map<size_t, std::vector<void*>> ObjectManager::mPools;
-
-std::unordered_map<WString, std::unordered_map<size_t, std::shared_ptr<std::vector<MESH_RESOURCE>>>> ObjectManager::mMeshes;
-std::unordered_map<WString, std::shared_ptr<const MATERIAL>>         ObjectManager::mMaterials;
-std::unordered_map<WString, std::vector<WString>>                    ObjectManager::mModelMaterialKeys;
-
-// -------------------------------------------------------------------
-// モデルの登録
-// -------------------------------------------------------------------
-void ObjectManager::registerObject(Model* model)
-{
-    mModels.push_back(model);
-    effects.track(model);
-}
-
-// -------------------------------------------------------------------
-// レーザーの移動範囲の設定
-// -------------------------------------------------------------------
-void ObjectManager::setLaserHalfExtents(std::optional<XMFLOAT3> limits)
-{
-    effects.setLaserHalfExtents(limits);
-}
-
-// -------------------------------------------------------------------
-// レーザーの発射
-// -------------------------------------------------------------------
-bool ObjectManager::launchLaser(FXMVECTOR origin, FXMVECTOR forward, LaserSide side)
-{
-    return effects.launchLaser(origin, forward, side);
-}
-
-// -------------------------------------------------------------------
-// 指定位置にエフェクトを発生
-// -------------------------------------------------------------------
-void ObjectManager::emitEffect(EffectEvent event, const XMFLOAT3& position)
-{
-    effects.emit(event, position);
-}
-
-// -------------------------------------------------------------------
-// 更新
-// ※ update() の中で createObject / createModel されても安全なように、
-//   イテレータではなく添字でループする(新しいものは同フレームから更新される)
-// -------------------------------------------------------------------
-void ObjectManager::updateAll(void)
-{
-    // 1. カメラの処理
-    for(size_t i = 0; i < mCameras.size(); ++i)
-    {
-        Camera* camera = mCameras[i];
-        if(camera->getProcessFlag() && !camera->getDeleteFlag())
-        {
-            camera->update();
-        }
-    }
-
-    // 2. ライトの処理
-    for(size_t i = 0; i < mLights.size(); ++i)
-    {
-        Light* light = mLights[i];
-        if(light->getProcessFlag() && !light->getDeleteFlag())
-        {
-            light->update();
-        }
-    }
-
-    // 3. 天球の処理
-    for(size_t i = 0; i < mSkyboxes.size(); ++i)
-    {
-        Skybox* skybox = mSkyboxes[i];
-        if(skybox->getProcessFlag() && !skybox->getDeleteFlag())
-        {
-            skybox->update();
-        }
-    }
-
-    // 4. 3Dモデルの移動や回転などの処理
-    for(size_t i = 0; i < mModels.size(); ++i)
-    {
-        Model* model = mModels[i];
-        if(model->getProcessFlag() && !model->getDeleteFlag())
-        {
-            model->update();
-        }
-    }
-
-    // 移動後の位置でイベントを処理し、削除対象を描画前に回収する
-    effects.update(Display::FrameController::getDeltaTime());
-    removeGarbage();
-
-    // 5. 3Dモデルの並べ替え (アルファブレンドを考慮したZソート)
-    // ※半透明オブジェクトを描画する場合は、カメラから遠い順(奥から手前)にソートする必要があります。
-    if(!mModels.empty() && !mCameras.empty())
-    {
-        // メインカメラの座標を取得 (mCameras[0]をメインカメラと仮定)
-        const XMFLOAT3 cameraPos = mCameras[0]->getPosition();
-
-        // カメラからの距離の二乗(sqrtを省いて高速化)
-        auto distanceSq = [&cameraPos](const BaseObject* obj)
-        {
-            const XMFLOAT3 p = obj->getPosition();
-            const float dx   = p.x - cameraPos.x;
-            const float dy   = p.y - cameraPos.y;
-            const float dz   = p.z - cameraPos.z;
-            return dx * dx + dy * dy + dz * dz;
-        };
-
-        // 遠い順(降順)にソート
-        std::sort(mModels.begin(), mModels.end(), [&distanceSq](const Model* a, const Model* b) {
-            return distanceSq(a) > distanceSq(b);
-        });
-    }
-}
-
-// -------------------------------------------------------------------
-// 描画
-// -------------------------------------------------------------------
-uint64_t ObjectManager::drawAll(const Ark::Display::ScreenReflections* reflections)
-{
-    RenderContext mainContext           = {};
-    ComPtr<ID3D11DeviceContext> context = DirectXManager::getContext();
-
-    if(context == nullptr)
-    {
-        return mainContext.triangles;
-    }
-
-    const Camera* camera = getMainCamera();
-    if(!camera) return mainContext.triangles;
-
-    // 描画ループに入る前に、RenderContextを組み立てる
-    mainContext.pContext         = context.Get();
-    mainContext.viewMatrix       = camera->getViewMatrix();       // メインカメラのView行列
-    mainContext.projectionMatrix = camera->getProjectionMatrix(); // メインカメラのProj行列
-
-    // 霧があるときは無限遠を背景色で表現する
-    if(camera->getSettings().fogDensity == 0.0f)
-    {
-        mainContext.skyColor = camera->getSettings().skyColor();
-        for(Skybox* skybox : mSkyboxes)
-        {
-            if(skybox->getProcessFlag() && !skybox->getDeleteFlag()) skybox->draw(mainContext);
-        }
-    }
-
-    // 天球には照明を適用せず、モデルの描画前に一度だけ光源を設定する
-    LightBuffer::ShadowLight shadow;
-
-    if(mModels.empty())
-    {
-        effectRenderer.draw(mainContext, effects.getParticles());
-        return mainContext.triangles;
-    }
-
-    D3D11_VIEWPORT viewport = {};
-    UINT count              = 1;
-    context->RSGetViewports(&count, &viewport);
-    if(!count || viewport.Width < 1 || viewport.Height < 1) return mainContext.triangles;
-
-    // メイン画面と同じ画角で環境遮蔽用の深度を生成する
-    const bool useAO = cameraDepth.render(mainContext, mModels,
-        static_cast<UINT>(viewport.Width), static_cast<UINT>(viewport.Height), 6);
-    if(!lightBuffer.bind(context.Get(), mLights, *camera, shadow, useAO, effects.getFlashes())) return mainContext.triangles;
-
-    // シャドウマップの描画(広域、近距離、懐中電灯)
-    shadowMap.render(context.Get(), mModels, *camera, shadow, ShadowMap::Range::Wide);
-    nearShadowMap.render(context.Get(), mModels, *camera, shadow, ShadowMap::Range::Near);
-    flashlightMap.renderFlashlight(context.Get(), mModels, *camera);
-
-    // 霧で背景を隠す場合も環境光は維持する
-    ID3D11ShaderResourceView* emptyEnvironment[2] = {};
-    context->PSSetShaderResources(7, 2, emptyEnvironment);
-
-    for(Skybox* skybox : mSkyboxes)
-    {
-        if(skybox->getProcessFlag() && !skybox->getDeleteFlag()) skybox->bindEnvironment(context.Get());
-    }
-
-    if(reflections) reflections->begin(context.Get());
-
-    // ソート済みの3Dモデルを描画
-    for(size_t i = 0; i < mModels.size(); ++i)
-    {
-        Model* model = mModels[i];
-        if(model->getProcessFlag() && !model->getDeleteFlag())
-        {
-            model->draw(mainContext);
-        }
-    }
-
-    // エフェクトが反射用の出力に混ざらないようにする
-    if(reflections) reflections->end(context.Get());
-    effectRenderer.draw(mainContext, effects.getParticles());
-    return mainContext.triangles;
-}
-
-// -------------------------------------------------------------------
-// 破棄
-// -------------------------------------------------------------------
-
-// -------------------------------------------------------------------
-// cleanup → デストラクタ → プールへ返却(メモリ領域自体は OS に返却しない)
-// -------------------------------------------------------------------
-void ObjectManager::recycle(BaseObject* obj)
-{
-    // 終了処理を実行(リソースの参照もここで手放させる)
-    obj->cleanup();
-
-    // 実行時型情報(RTTI)を利用して、実際の派生クラスの型ハッシュを取得
-    const size_t typeHash = typeid(*obj).hash_code();
-
-    // デストラクタを明示的に呼び出す
-    obj->~BaseObject();
-
-    // 空きメモリとしてプールにストックする
-    mPools[typeHash].push_back(obj);
-}
-
-// -------------------------------------------------------------------
-// 削除フラグの付いたオブジェクトの破棄
-// -------------------------------------------------------------------
-void ObjectManager::removeGarbage(void)
-{
-    // 各カテゴリ配列から除外(この時点ではポインタの整理のみ)
-    swapAndPopGarbage(mCameras);
-    swapAndPopGarbage(mLights);
-    swapAndPopGarbage(mSkyboxes);
-
-    for(Model* model : mModels)
-    {
-        if(model->getDeleteFlag()) effects.forget(model);
-    }
-
-    swapAndPopGarbage(mModels);
-
-    // マスター配列からの Swap and Pop と、プールへのメモリ返却
-    bool removed = false;
-
-    for(size_t i = 0; i < mAllObjects.size(); )
-    {
-        BaseObject* obj = mAllObjects[i];
-        if(obj->getDeleteFlag())
-        {
-            recycle(obj);
-
-            mAllObjects[i] = mAllObjects.back();
-            mAllObjects.pop_back();
-            removed = true;
-        }
-        else
-        {
-            ++i;
-        }
-    }
-
-    // オブジェクトが手放したリソースを解放する(recycle の後に呼ぶこと)
-    // ※同じモデルを頻繁に作り直す場合は、ここから外してシーン切り替え時だけ呼ぶ運用にする
-    if(removed)
-    {
-        releaseUnusedResources();
-    }
-}
-
-// -------------------------------------------------------------------
-// 全オブジェクトの終了処理
-// -------------------------------------------------------------------
-void ObjectManager::cleanupAll(void)
-{
-    // シーン終了時には破棄演出を発生させない
-    effects        = {};
-    effectRenderer = {};
-
-    // 1. 現在アクティブなオブジェクトの終了処理と完全解放
-    for(auto* obj : mAllObjects)
-    {
-        obj->cleanup();
-        obj->~BaseObject();       // デストラクタ呼び出し
-        ::operator delete(obj);   // メモリ領域を完全にOSへ返却
-    }
-
-    mAllObjects.clear();
-    mCameras.clear();
-    mLights.clear();
-    cameraDepth   = {};
-    flashlightMap = {};
-    shadowMap     = {};
-    nearShadowMap = {};
-    lightBuffer.cleanup();
-    mSkyboxes.clear();
-    mModels.clear();
-
-    // 2. プールで待機中の未使用メモリも完全解放
-    for(auto& pair : mPools)
-    {
-        for(void* ptr : pair.second)
-        {
-            ::operator delete(ptr);
-        }
-    }
-
-    mPools.clear();
-
-    // 3. オブジェクトが全部消えた後で、リソースを全て破棄
-    releaseAllResources();
-}
+std::unordered_map<WString, std::unordered_map<std::type_index, std::shared_ptr<std::vector<MESH_RESOURCE>>>> ModelCache::mMeshes;
+std::unordered_map<WString, std::shared_ptr<const MATERIAL>>         ModelCache::mMaterials;
+std::unordered_map<WString, std::vector<WString>>                    ModelCache::mModelMaterialKeys;
 
 // -------------------------------------------------------------------
 // 内部で使うヘルパー(Assimp の型はこのファイルの中だけで使う)
@@ -557,8 +236,8 @@ namespace
             aiString str;
             material->Get(prop->mKey.C_Str(), prop->mSemantic, prop->mIndex, str);
 
-            const WString key  = Utility::toDebugText(prop->mKey.C_Str());
-            const WString path = Utility::toDebugText(str.C_Str());
+            const WString key  = utf8ToWide(prop->mKey.C_Str());
+            const WString path = utf8ToWide(str.C_Str());
             DUMP(L"[MatProp] Key: %ls | Semantic(TextureType): %u | Path: %ls",
                 key.c_str(), prop->mSemantic, path.c_str());
         }
@@ -584,7 +263,7 @@ namespace
 // -------------------------------------------------------------------
 // ファイルの読み込み
 // -------------------------------------------------------------------
-bool ObjectManager::importModel(const WString& modelName, bool needsTangents, IMPORTED_MODEL& out)
+bool ModelCache::importModel(const WString& modelName, bool needsTangents, IMPORTED_MODEL& out)
 {
     // --- アセット規約(この規約は、ここ(モデルの読み込み)の中だけで有効) ---
     //   キー "ground"         → Data/Assets/ground/model/ground.fbx
@@ -835,7 +514,7 @@ bool ObjectManager::importModel(const WString& modelName, bool needsTangents, IM
 // -------------------------------------------------------------------
 // マテリアルの登録・取得・差し替え
 // -------------------------------------------------------------------
-void ObjectManager::commitMaterials(const WString& key, const IMPORTED_MODEL& imported)
+void ModelCache::commitMaterials(const WString& key, const IMPORTED_MODEL& imported)
 {
     // すでに登録済み(別の頂点の型で読み込み済み)なら、何もしない
     if(mModelMaterialKeys.find(key) != mModelMaterialKeys.end()) return;
@@ -861,7 +540,7 @@ void ObjectManager::commitMaterials(const WString& key, const IMPORTED_MODEL& im
 // -------------------------------------------------------------------
 // モデルに紐づくマテリアルの登録解除
 // -------------------------------------------------------------------
-void ObjectManager::unregisterMaterials(const WString& modelKey)
+void ModelCache::unregisterMaterials(const WString& modelKey)
 {
     auto it = mModelMaterialKeys.find(modelKey);
     if(it == mModelMaterialKeys.end()) return;
@@ -878,7 +557,7 @@ void ObjectManager::unregisterMaterials(const WString& modelKey)
 // -------------------------------------------------------------------
 // マテリアルの取得
 // -------------------------------------------------------------------
-std::shared_ptr<const MATERIAL> ObjectManager::getMaterial(const WString& materialKey)
+std::shared_ptr<const MATERIAL> ModelCache::getMaterial(const WString& materialKey)
 {
     auto it = mMaterials.find(materialKey);
     if(it == mMaterials.end())
@@ -892,7 +571,7 @@ std::shared_ptr<const MATERIAL> ObjectManager::getMaterial(const WString& materi
 // -------------------------------------------------------------------
 // マテリアルの差し替え
 // -------------------------------------------------------------------
-bool ObjectManager::setMaterial(const WString& modelKey, size_t meshIndex, const WString& materialKey)
+bool ModelCache::setMaterial(const WString& modelKey, size_t meshIndex, const WString& materialKey)
 {
     std::shared_ptr<const MATERIAL> material = getMaterial(materialKey);
     if(material == nullptr)
@@ -930,9 +609,9 @@ bool ObjectManager::setMaterial(const WString& modelKey, size_t meshIndex, const
 // -------------------------------------------------------------------
 // リソースの解放
 // -------------------------------------------------------------------
-void ObjectManager::releaseUnusedResources(void)
+void ModelCache::releaseUnusedResources(void)
 {
-    // 1. メッシュ(ObjectManager だけが保持している = どのオブジェクトも使っていない)
+    // 1. メッシュ(ModelCache だけが保持している = どのオブジェクトも使っていない)
     for(auto modelIt = mMeshes.begin(); modelIt != mMeshes.end(); )
     {
         auto& formats = modelIt->second;
@@ -958,10 +637,103 @@ void ObjectManager::releaseUnusedResources(void)
 // -------------------------------------------------------------------
 // 共有リソースの一括解放
 // -------------------------------------------------------------------
-void ObjectManager::releaseAllResources(void)
+void ModelCache::releaseAllResources(void)
 {
     mMeshes.clear();
     mMaterials.clear();
     mModelMaterialKeys.clear();
     ResourceCache::cleanup();
+}
+
+// -------------------------------------------------------------------
+// ファイルから読み込むモデルと同じバッファ生成・キャッシュ処理に渡す
+// -------------------------------------------------------------------
+bool ModelCache::buildPrimitive(const WString& key, IMPORTED_MODEL& out)
+{
+    auto& mesh = out.meshes.emplace_back();
+
+    // 面の中心と二つの辺方向から、法線を共有しない四頂点を作る
+    auto face = [&](XMVECTOR center, XMVECTOR right, XMVECTOR down, bool floor)
+    {
+        const auto base = static_cast<uint32_t>(mesh.positions.size());
+        XMFLOAT3 normal;
+        XMStoreFloat3(&normal, XMVector3Cross(right, down));
+
+        for(int i = 0; i < 4; ++i)
+        {
+            float u = static_cast<float>(i % 2);
+            float v = static_cast<float>(i / 2);
+            XMFLOAT3 position;
+            XMStoreFloat3(&position, center + right * (u - 0.5f) + down * (v - 0.5f));
+            mesh.positions.push_back(position);
+            mesh.normals.push_back(normal);
+
+            // 床は負の UV で識別し、シェーダー側でワールド座標から目盛りを作る
+            mesh.uvs.emplace_back(floor ? -1.0f : u, v);
+        }
+
+        mesh.indices.insert(mesh.indices.end(), {base, base + 1, base + 2, base + 2, base + 1, base + 3});
+    };
+
+    const XMVECTOR x = g_XMIdentityR0;
+    const XMVECTOR y = g_XMIdentityR1;
+    const XMVECTOR z = g_XMIdentityR2;
+
+    if(key == L"floor")
+    {
+        face(XMVectorZero(), x, -z, true);
+    }
+
+    else if(key == L"cube")
+    {
+        face(-z * 0.5f, x, -y, false);
+        face(z * 0.5f, -x, -y, false);
+        face(x * 0.5f, z, -y, false);
+        face(-x * 0.5f, -z, -y, false);
+        face(y * 0.5f, x, -z, false);
+        face(-y * 0.5f, x, z, false);
+    }
+
+    else if(key == L"sphere")
+    {
+        // 経度の継ぎ目は頂点を分け、極では面積ゼロの三角形を作らない
+        constexpr uint32_t SLICES = 96;
+        constexpr uint32_t STACKS = 48;
+
+        // 球の頂点データ作成
+        for(uint32_t row = 0; row <= STACKS; ++row)
+        {
+            const float v = static_cast<float>(row) / STACKS;
+
+            // 分割位置から直接四捨五入し、丸め誤差の累積を避ける
+            const auto latitude = Utility::sinCosDegrees((row * 180 + STACKS / 2) / STACKS);
+
+            for(uint32_t col = 0; col <= SLICES; ++col)
+            {
+                const float u        = static_cast<float>(col) / SLICES;
+                const auto longitude = Utility::sinCosDegrees((col * 360 + SLICES / 2) / SLICES);
+                XMFLOAT3 n(latitude.sine * longitude.cosine, latitude.cosine, latitude.sine * longitude.sine);
+                mesh.positions.emplace_back(n.x * 0.5f, n.y * 0.5f, n.z * 0.5f);
+                mesh.normals.push_back(n);
+                mesh.uvs.emplace_back(u * 12.0f, v * 6.0f);
+                if(row == STACKS || col == SLICES) continue;
+
+                const uint32_t a = row * (SLICES + 1) + col;
+                const uint32_t b = a + SLICES + 1;
+                if(row != 0) mesh.indices.insert(mesh.indices.end(), {a, a + 1, b});
+                if(row + 1 != STACKS) mesh.indices.insert(mesh.indices.end(), {b, a + 1, b + 1});
+            }
+        }
+    }
+    else
+    {
+        DUMP(L"未対応の基本形状です: %ls", key.c_str());
+        return false;
+    }
+
+    auto material = std::make_shared<MATERIAL>();
+    material->name = L"white";
+    out.materials.push_back(material);
+    out.materialKeys.push_back(L"primitive:" + key + L":white");
+    return true;
 }

@@ -1,6 +1,7 @@
 ﻿#include "../Common.h"
 #include "../Device.h"
 #include "../Scene.h"
+#include "../Control.h"
 
 #include "../Display.h"
 
@@ -48,7 +49,7 @@ namespace
         {L"Brightness", 0, 4, 2},
         {L"Fog density", 0, 0.2f, 4},
         {L"Fog start", 0, 50.0f, 1},
-        {L"Far clip", 5, 1000, 1}
+        {L"Far clip", 5, 3500, 1}
     };
     constexpr float BOTTOM = TOP + HEADER + ROW * (3 + std::size(SLIDERS));
 }
@@ -177,27 +178,27 @@ void FrameOverlay::drawPanel(const RenderSettings& settings)
 // -------------------------------------------------------------------
 // 敵機の位置と距離の表示
 // -------------------------------------------------------------------
-void FrameOverlay::drawTargets(const Scene::Camera& camera, D2D1_POINT_2F center, float radius)
+void FrameOverlay::drawTargets(const Scene::Character& player, const Scene::Camera& camera, D2D1_POINT_2F center, float radius)
 {
     const auto projection     = camera.getProjectionMatrix();
     const auto viewProjection = camera.getViewMatrix() * projection;
 
-    for(const auto* model : Scene::ObjectManager::getModels())
+    for(const auto* enemy : Control::ObjectManager::getCharacters())
     {
-        const auto* enemy = model->getCharacter();
-        if(!enemy || !enemy->isEnemy() || model->getDeleteFlag() || !model->getProcessFlag()) continue;
+        if(!enemy->isEnemy() || !enemy->isActive()) continue;
+
+        const bool selected = player.targetId() == enemy->id() && (player.isTracking() || player.hasLock());
+        const UINT color    = player.hasLock() ? 0x62ffc2 : 0x76eaff;
 
         // 背面でも左右が反転しないよう、透視除算前の座標から方向を求める
-        auto position = enemy->feet();
-        position.y += enemy->focusHeight();
-        const auto world = XMLoadFloat3(&position);
+        const auto world = enemy->flightCenter();
         XMFLOAT4 clip;
         XMStoreFloat4(&clip, XMVector3Transform(world, viewProjection));
         const float sx     = center.x * clip.x;
         const float sy     = -center.y * clip.y;
         const float length = std::hypot(sx, sy);
 
-        if(clip.w <= 0 || clip.z < 0 || clip.z > clip.w || length > radius * clip.w)
+        if(camera.screenDistance(clip) > Scene::Character::TARGET_RADIUS)
         {
             // 捕捉円の外は方向のみを表示し、カメラ背後の敵は二重矢印で区別する
             const float ux  = length > 0.001f ? sx / length : 0.0f;
@@ -211,7 +212,7 @@ void FrameOverlay::drawTargets(const Scene::Camera& camera, D2D1_POINT_2F center
 
                 for(int pass = 0; pass < 2; ++pass)
                 {
-                    mBrush->SetColor(pass ? D2D1::ColorF(0xffcb50) : D2D1::ColorF(0x130b02, 0.9f));
+                    mBrush->SetColor(pass ? D2D1::ColorF(selected ? color : 0xffcb50) : D2D1::ColorF(0x130b02, 0.9f));
                     for(float side : {-1.0f, 1.0f})
                     {
                         const D2D1_POINT_2F end = {tip.x - 9 * ux - side * 8 * uy, tip.y - 9 * uy + side * 8 * ux};
@@ -233,7 +234,7 @@ void FrameOverlay::drawTargets(const Scene::Camera& camera, D2D1_POINT_2F center
 
         for(int pass = 0; pass < 2; ++pass)
         {
-            mBrush->SetColor(pass ? D2D1::ColorF(0xff373d) : D2D1::ColorF(0x200007, 0.9f));
+            mBrush->SetColor(pass ? D2D1::ColorF(selected ? color : 0xff373d) : D2D1::ColorF(0x200007, 0.9f));
             const float weight = pass ? 2.5f : 5.0f;
 
             for(float side : {-1.0f, 1.0f})
@@ -271,8 +272,35 @@ void FrameOverlay::drawFlightHud(const Scene::Character& player, const Scene::Ca
     const auto size   = mContext->GetSize();
     const auto center = D2D1::Point2F(size.width * 0.5f, size.height * 0.5f);
 
+    // 飛行速度とマップ端の警告(1単位は10m)
+    const auto& flight = Control::SceneBuilder::getFlightSettings();
+    if(flight.enabled)
+    {
+        wchar_t speed[32];
+        swprintf_s(speed, L"%4.0f km/h", player.flightSpeed() * 36.0f);
+        const float y = size.height - 62.0f;
+        mBrush->SetColor(D2D1::ColorF(0x07111c, 0.8f));
+        mContext->FillRectangle({center.x - 62, y - 5, center.x + 62, y + 26}, mBrush.Get());
+        mBrush->SetColor(D2D1::ColorF(0xbceffd));
+        mContext->DrawText(speed, static_cast<UINT32>(wcslen(speed)), mFormat.Get(),
+            D2D1::RectF(center.x - 49, y, center.x + 62, y + 24), mBrush.Get());
+
+        if(flight.mapHalfExtents)
+        {
+            const auto& limit = *flight.mapHalfExtents;
+            const auto pos    = player.feet();
+            const float edge  = (std::min)({limit.x - std::abs(pos.x), limit.y - std::abs(pos.y), limit.z - std::abs(pos.z)});
+            if(edge < flight.boostSpeed)
+            {
+                mBrush->SetColor(D2D1::ColorF(0xffb450));
+                mContext->DrawText(L"AREA LIMIT", 10, mFormat.Get(),
+                    D2D1::RectF(center.x - 50, 68, center.x + 78, 94), mBrush.Get());
+            }
+        }
+    }
+
     // 中央の捕捉範囲を細い目盛りと四方の基準線で示す
-    const float radius = (std::min)(size.width, size.height) * 0.18f;
+    const float radius = (std::min)(size.width, size.height) * Scene::Character::TARGET_RADIUS;
     mBrush->SetColor(D2D1::ColorF(0xd6f5ff, 0.32f));
     mContext->DrawEllipse(D2D1::Ellipse(center, radius, radius), mBrush.Get(), 1.0f);
 
@@ -297,7 +325,7 @@ void FrameOverlay::drawFlightHud(const Scene::Character& player, const Scene::Ca
     mContext->DrawEllipse(ring, mBrush.Get(), 1.75f);
     mContext->FillEllipse(D2D1::Ellipse(center, 2.25f, 2.25f), mBrush.Get());
 
-    drawTargets(camera, center, radius);
+    drawTargets(player, camera, center, radius);
 
     // 視線の水平角に合わせて方位目盛りを流す
     const auto forward  = camera.getForward();
@@ -323,6 +351,45 @@ void FrameOverlay::drawFlightHud(const Scene::Character& player, const Scene::Ca
     mBrush->SetColor(D2D1::ColorF(0xdafaff));
     mContext->DrawText(bearing, 3, mFormat.Get(), D2D1::RectF(center.x - 14, 25, center.x + 24, 49), mBrush.Get());
     mContext->DrawLine({center.x - 25, 49}, {center.x + 25, 49}, mBrush.Get(), 2);
+
+    // ブースト残量とフレアの再使用時間
+    const auto label = [&](float x, float y, const wchar_t* value, UINT color)
+    {
+        const float half = 4.8f * wcslen(value);
+        mBrush->SetColor(D2D1::ColorF(0x07111c, 0.85f));
+        mContext->FillRectangle({x - half - 8, y - 2, x + half + 8, y + 21}, mBrush.Get());
+        mBrush->SetColor(D2D1::ColorF(color));
+        mContext->DrawText(value, static_cast<UINT32>(wcslen(value)), mFormat.Get(),
+            D2D1::RectF(x - half, y, x + half + 6, y + 24), mBrush.Get());
+    };
+
+    const float base = size.height - 26;
+    const UINT fuel  = player.boostEmpty() ? 0xff9550 : 0x62eaff;
+    mBrush->SetColor(D2D1::ColorF(0x112535));
+    mContext->FillRectangle({center.x - 115, base, center.x + 115, base + 7}, mBrush.Get());
+    mBrush->SetColor(D2D1::ColorF(fuel));
+    mContext->FillRectangle({center.x - 115, base, center.x - 115 + 230 * player.boostCharge(), base + 7}, mBrush.Get());
+    label(center.x, base - 64, player.boostEmpty() ? L"BOOST / RELEASE SHIFT" : L"BOOST", fuel);
+
+    wchar_t flare[32] = L"Q  FLARE READY";
+    if(player.flareActive()) swprintf_s(flare, L"Q  FLARE ACTIVE");
+    else if(player.flareDelay() > 0) swprintf_s(flare, L"Q  FLARE %.1fs", player.flareDelay());
+    label(size.width - 122, base - 92, flare, player.flareActive() ? 0xffcc60 : 0xbceffd);
+
+    // 警告と捕捉状態
+    if(Display::EffectSystem::incomingMissile(player)) label(center.x, 100, L"MISSILE  /  Q FLARE", 0xff5840);
+    if(player.hasLock()) label(center.x, center.y + radius + 52, L"LOCK ON", 0x62ffc2);
+    else if(player.isTracking()) label(center.x, center.y + radius + 52, L"TRACKING", 0x76eaff);
+    else if(player.usesMissiles()) label(center.x, center.y + radius + 52, L"NO LOCK", 0xffbc60);
+
+    if(player.usesMissiles())
+    {
+        label(157, base - 48, L"F  /  HOMING MISSILE", 0xbceffd);
+        wchar_t status[32] = L"READY";
+        if(player.missileDelay() > 0) swprintf_s(status, L"RELOAD  %.1fs", player.missileDelay());
+        label(size.width - 157, base - 48, status, player.missileDelay() > 0 ? 0xffbc60 : 0x62ffc2);
+        return;
+    }
 
     const float reload     = player.reloadSeconds();
     const float width      = (std::min)(292.0f, center.x - 30.0f);
@@ -377,25 +444,30 @@ void FrameOverlay::drawFlightHud(const Scene::Character& player, const Scene::Ca
 // -------------------------------------------------------------------
 // 画面情報の描画
 // -------------------------------------------------------------------
-void FrameOverlay::draw(float fps, uint64_t triangles, const Scene::Camera& view, const RenderSettings& settings, const Scene::Character* player)
+void FrameOverlay::draw(const Scene::Camera& view, const RenderSettings& settings, const Scene::Character* player)
 {
     if(!mFormat) return;
 
-    const auto& position = view.getPosition();
-    wchar_t rate[32]     = L"--";
-    if(fps > 0.0f) swprintf_s(rate, L"%.1f", fps);
-    wchar_t stats[128];
-    swprintf_s(stats, L"FPS  %ls    POLYGONS  %llu", rate, triangles);
-    wchar_t camera[192];
-    swprintf_s(camera, L"CAM  X %.2f   Y %.2f   Z %.2f", position.x, position.y, position.z);
-
-    // 等幅フォントに合わせ、座標の桁数が増えても背景を広げる
-    const float right = 40.0f + 9.5f * static_cast<float>((std::max)(wcslen(stats), wcslen(camera)));
     mContext->BeginDraw();
     if(player && player->isFlightTarget()) drawFlightHud(*player, view);
 
     if(!Input::isFlightMouseLocked() || mFlightDebug)
     {
+        // 計測情報は表示する時だけ取得
+        const float fps          = FrameController::getCurrentFps();
+        const uint64_t triangles = Display::SceneRenderer::getTriangleCount();
+        const auto& position     = view.getPosition();
+
+        wchar_t rate[32] = L"--";
+        if(fps > 0.0f) swprintf_s(rate, L"%.1f", fps);
+        wchar_t stats[128];
+        swprintf_s(stats, L"FPS  %ls    POLYGONS  %llu", rate, triangles);
+        wchar_t camera[192];
+        swprintf_s(camera, L"CAM  X %.2f   Y %.2f   Z %.2f", position.x, position.y, position.z);
+
+        // 等幅フォントに合わせ、座標の桁数が増えても背景を広げる
+        const float right = 40.0f + 9.5f * static_cast<float>((std::max)(wcslen(stats), wcslen(camera)));
+
         mBrush->SetColor(D2D1::ColorF(0x08121e, 0.82f));
         mContext->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(14, 14, right, 78), 6, 6), mBrush.Get());
         mBrush->SetColor(D2D1::ColorF(TEXT_COLOR));

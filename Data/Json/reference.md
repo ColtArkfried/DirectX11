@@ -51,6 +51,8 @@
 | --- | --- | --- | --- |
 | `scene` | 文字列 | `"layout"` | 下表のシーンを選ぶ。ファイル名の直接指定は不可 |
 | `objects` | オブジェクト配列 | 配置を読むファイルで必須 | カメラ、光源、モデルなどを配列順に生成する |
+| `mapHalfExtents` | 正の有限数3個 | 境界なし | 原点から各軸の飛行境界までの距離 |
+| `flightSettings` | オブジェクト | 従来の飛行操作 | [速度、旋回、敵機、レーザー、描画距離](#flight) |
 | `laserHalfExtents` | 正の有限数3個 | 境界なし | 原点から各軸のレーザー消滅境界までの距離。[飛行とレーザー](#flight)を参照 |
 | `character` | 真偽値 | `false` | `layout` と `city` で、明示したプレイヤーがいない場合の操作対象を決める |
 | `characterShader` | 文字列 | `"Skinned.hlsl"` | `character` によって自動生成する人型に適用。配置済みのキャラクターには各要素の `shader` を使う |
@@ -207,7 +209,7 @@ SpaceWars の自機と敵機はどちらも `Character`。機体の動きは `fl
         "flight": true,
         "enemy": true,
         "model": "cube",
-        "position": [0, 0, 23],
+        "position": [0, 0, 250],
         "rotation": [0, 180, 0],
         "scale": [0.65, 0.24, 1.8],
         "baseColor": [1.0, 0.08, 0.04],
@@ -216,27 +218,79 @@ SpaceWars の自機と敵機はどちらも `Character`。機体の動きは `fl
 ]
 ```
 
+#### マップと飛行性能
+
+[SpaceWars.json](SpaceWars.json) のルートで設定する。距離の 1 単位を 10 m として、速度表示は毎秒の移動量を 36 倍した km/h を使う。
+
+- `"mapHalfExtents": [1000, 500, 1000]` は X・Z が ±1,000、Y が ±500 の範囲。飛行中の `position` を軸ごとに制限する。境界に向かって進むと停止するが、境界に沿って移動したり旋回して戻ったりできる。自機が境界から 80 単位未満（`boostSpeed` で1秒分）に入ると `AREA LIMIT` が表示される。
+- `"laserHalfExtents": [1000, 500, 1000]` は光弾の消滅境界。機体の境界とは独立しており、どちらも省略時は対応する制限がない。各軸に正の有限値を指定する。
+- `flightSettings` はシーン内の飛行設定。現在の SpaceWars では自機と敵機の初期距離は 250。原点周辺の約 600 単位を主な戦闘域とし、外周にも障害物を置いている。
+
+| `flightSettings` のキー | SpaceWars | キー省略時 | 用途 |
+| --- | ---: | ---: | --- |
+| `minSpeed` | 5 | 0 | S で減速したときの目標速度 |
+| `cruiseSpeed` | 20 | 4.8 | 巡航速度 |
+| `maxSpeed` | 40 | 14 | W で加速したときの目標速度 |
+| `boostSpeed` | 80 | 24 | Shift でブーストしたときの目標速度 |
+| `maxTurnSpeed` | 120 | 120 | 最低速での旋回上限（度/秒） |
+| `cruiseTurnSpeed` | 90 | 90 | 巡航時の旋回上限（度/秒） |
+| `fastTurnSpeed` | 60 | 60 | 通常加速時の旋回上限（度/秒） |
+| `minTurnSpeed` | 30 | 30 | ブースト時の旋回上限（度/秒） |
+| `enemyCruiseSpeed` | 18 | 3.5 | 敵機の索敵速度 |
+| `enemyMaxSpeed` | 45 | 9 | 敵機の追跡速度の上限 |
+| `pursuitDistance` | 40 | 15 | 敵機が接近を止める距離 |
+| `detectionRange` | 400 | 65 | 索敵距離 |
+| `attackRange` | 150 | 65 | 射撃を許可する距離 |
+| `laserSpeed` | 200 | 72 | レーザーの速度 |
+| `laserLifetime` | 1.5 | 1.8 | レーザーの寿命（秒） |
+| `farClip` | 3500 | 1000 | 飛行プレイヤーのカメラの遠方クリップ面 |
+| `boostDuration` | 4 | 4 | ブーストを満タンから使い切る時間（秒） |
+| `boostRecovery` | 8 | 8 | 未使用時に空から満タンになる時間（秒） |
+| `missileRange` | 350 | 350 | ミサイルをロックできる距離 |
+| `missileSpeed` | 120 | 120 | ミサイルの飛行速度（単位/秒） |
+| `missileReload` | 2 | 2 | 自機のミサイルの再装填時間（秒） |
+| `flareReload` | 6 | 6 | フレアの再使用時間（秒） |
+
+数値は有限かつ正の値を使う。`minSpeed` は 0 も指定できる。`farClip` は 0.1 より大きくする。キーの省略時も次の大小関係を満たす必要がある。
+
+- `minSpeed < cruiseSpeed < maxSpeed < boostSpeed`
+- `maxTurnSpeed >= cruiseTurnSpeed >= fastTurnSpeed >= minTurnSpeed`
+- `enemyCruiseSpeed <= enemyMaxSpeed`
+- `pursuitDistance < attackRange <= detectionRange`
+
+`flightSettings` を指定すると、実際の加減速に合わせて4段階の旋回上限を連続的に補間する。通常の最高速を超えると画角が 45 度から最大 60 度まで広がり、カメラが少し後退する。設定オブジェクト自体を省略すると、従来の固定旋回速度とカメラを使い、速度表示やブースト演出、敵機の偏差射撃は無効になる。
+
 #### 操縦と射撃
 
-ユーザー操作時は加減速のキーを離すと毎秒 4.8 の巡航速度に戻る。機体は障害物の `cube` を通り抜けられる。
+SpaceWars では加減速のキーを離すと毎秒 20 の巡航速度に戻る。機体は障害物の `cube` を通り抜けられる。
 
 | 飛行中の操作 | 動作 |
 |---|---|
-| W / S | 毎秒 14 まで加速 / 押している間は停止まで減速 |
-| Shift | 毎秒 24 まで加速 |
-| A / D | 機体を傾けて左旋回 / 右旋回。約 46 度/秒まで徐々に加速し、離すと緩やかに止まる |
+| W / S | 毎秒 40 まで加速 / 毎秒 5 まで減速 |
+| Shift | ゲージを消費して毎秒 80 まで加速。使い切った場合は Shift を離し、20% 以上回復すると再使用できる |
+| A / D | 機体を傾けて左旋回 / 右旋回。巡航中は最大 90 度/秒。減速すると小さく回れる |
 | Space / Ctrl | 機首上げ / 機首下げ。押し続けると背面飛行を経て宙返りする |
 | Alt 単独 | SpaceWars で操縦とカーソル操作を切り替える。起動時は操縦モード |
 | マウス移動 / ホイール | SpaceWars の操縦中は機首の向き / 追従距離を調整。他のシーンの飛行では右ドラッグで操舵 |
-| 左クリック | 左右の翼から交互に青いレーザーを発射。長押しで連射。カーソル表示中も設定パネルの外で発射できる。パネルからのドラッグ中は発射しない |
+| 右クリック長押し | 捕捉円内の敵機を追尾。カーソル操作中は無効 |
+| F | レーザーマシンガンとホーミングミサイルを切り替える。飛行中は懐中電灯を切り替えない |
+| 左クリック | 選択した武器を発射。長押しで連射。パネルからのドラッグ中は発射しない |
+| Q | フレアを放出し、敵ミサイルの誘導を解除 |
 
-- **発射と再装填**　左右の翼から交互に 0.17 秒間隔で発射する。左翼から始まり、各翼 10 発、計 20 発を使い切ると 2.5 秒で自動再装填する。長押し中は再装填後に連射を再開する。
+- **レーザーの発射と再装填**　左右の翼から交互に 0.17 秒間隔で発射する。左翼から始まり、各翼 10 発、計 20 発を使い切ると 2.5 秒で自動再装填する。長押し中は再装填後に連射を再開する。
 - **目標表示**　画面上部に方位角、中央に照準を表示する。捕捉円の半径は画面短辺の 18%。円内の敵機には赤い枠とカメラからの距離、円外には黄色い矢印、背後には二重矢印を表示する。
 - **残弾表示**　画面下の左右に各翼の武器名と残弾を表示する。ゲージの 1 目盛りが 1 発に対応する。再装填中は残り時間を表示する。
 
+#### 自動追尾とミサイル
+
+- 右ボタンを押している間に、画面中央の捕捉円に入った敵機を追尾する。`detectionRange` 以内で射線が通る敵機のうち、画面中央に最も近い機体を選ぶ。いったん追尾を始めると、円から外れても索敵範囲内では同じ敵機を追う。追尾中も加減速と射撃は手動。右ボタンを離すと追尾を解除する。
+- F でミサイルを選ぶと、右ボタンを押していなくても捕捉円内かつ `missileRange` 以内で障害物に遮られていない敵機をロックできる。`TRACKING` は追尾中、`LOCK ON` は捕捉済み、`NO LOCK` は未捕捉を表す。自動追尾中も円から外れるとロックは解除される。発射には捕捉と再装填の完了が必要。
+- 発射後は武器を切り替えても同じ敵機を追う。旋回上限は毎秒120度、寿命は `2 × missileRange / missileSpeed` 秒。機体や障害物の箱との衝突で消える。`laserHalfExtents` はレーザー専用。
+- SpaceWars の敵機は攻撃中にミサイルを撃つ。次の発射まで最低8秒かかる。自機が狙われると `MISSILE / Q FLARE` が表示される。Q を押してから1.4秒間は自機に向かうミサイルが誘導を失い、再捕捉しない。レーザーには効果がない。
+
 #### レーザーの射程と当たり判定
 
-レーザーの速さは毎秒 72。シーンファイルのルートで `"laserHalfExtents": [100, 60, 100]` を指定すると、原点を中心に X・Z は ±100、Y は ±60 で両陣営のレーザーが消える。各軸には正の数を指定する。範囲外の発射位置からは生成せず、境界では火花を出さない。機体の移動範囲は制限しない。省略すると境界はなく、どちらの場合も最長寿命は 1.8 秒。
+SpaceWars の最大射程は 200 × 1.5 = 300 単位（3 km）。寿命より先に消滅境界に達すると火花を出さずに消える。範囲外の発射位置からは生成しない。
 
 レーザーは相手側の飛行機体（ユーザー操作機または敵機）と `PrimitiveModel` の cube のうち、最初に触れた対象で消える。機体の判定には姿勢に合わせて回転する境界ボックスを使う。自機、味方、その他の Character は対象外。命中位置に火花と閃光を表示する。HP の減少や破壊は行わない。
 
@@ -246,11 +300,11 @@ SpaceWars の自機と敵機はどちらも `Character`。機体の動きは `fl
 
 | 状態 | 動作と遷移条件 |
 |---|---|
-| 索敵 | 旋回しながら全方向を調べる。距離 65 以内で機体間に cube がなければ追跡へ移る |
-| 追跡 | 最大約 37 度/秒で水平旋回し、毎秒 9 を上限に距離 15 まで接近する。プレイヤーを前方に 2.5 秒間捉え続けると攻撃へ移る |
-| 攻撃 | 追跡を続け、機首とプレイヤーの方向のずれが水平・上下ともに 0.12 ラジアン（約 6.9 度）未満の間、左右の翼から交互に赤いレーザーを連射する |
+| 索敵 | 毎秒約 13.8 度で旋回しながら全方向を調べる。距離 400 以内で機体間に cube がなければ追跡へ移る |
+| 追跡 | 水平は最大約 18.6 度/秒、上下は最大約 20.6 度/秒で旋回し、毎秒 45 を上限に距離 40 まで接近する。プレイヤーを前方に 2.5 秒間捉え続けると攻撃へ移る |
+| 攻撃 | 移動速度から着弾時の位置を予測する。距離 150 以内かつ機首と予測方向のずれが水平・上下ともに 0.12 ラジアン（約 6.9 度）未満の間、左右の翼から交互に赤いレーザーを連射する |
 
-プレイヤーが敵機の後方に回ると追跡時間をリセットし、再び前方に捉えるまで攻撃しない。追跡中または攻撃中に距離が 65 を超えるか cube に遮られると、索敵に戻り追跡時間をリセットする。
+プレイヤーが敵機の後方に回ると追跡時間をリセットし、再び前方に捉えるまで攻撃しない。追跡中または攻撃中に距離が 400 を超えるか cube に遮られると、索敵に戻り追跡時間をリセットする。
 
 #### プログラムからの飛行指示
 
@@ -293,13 +347,13 @@ SpaceWars の自機と敵機はどちらも `Character`。機体の動きは `fl
 
 ### C++ から指示する
 
-[Main.cpp](../../Source/Main.cpp) のメインループで `controller.update(...)` の前に `submit` を呼ぶ。直前の例の `guide` を +X 方向に歩かせるには、毎フレーム指示を送る。`hero` への指示はジャンプを始めるフレームだけ送る。
+[Main.cpp](../../Source/Main.cpp) のメインループで `ObjectManager::updateAll()` の前に `submit` を呼ぶ。直前の例の `guide` を +X 方向に歩かせるには、毎フレーム指示を送る。`hero` への指示はジャンプを始めるフレームだけ送る。
 
 ```cpp
-controller.submit(L"guide", {.x = 1.0f});
+CharacterController::submit(L"guide", {.x = 1.0f});
 
 // 右前方へ走りながらジャンプさせるフレームだけ送る
-controller.submit(L"hero", {.x = 1.0f, .z = 1.0f, .run = true, .jump = true});
+CharacterController::submit(L"hero", {.x = 1.0f, .z = 1.0f, .run = true, .jump = true});
 ```
 
 地上移動では [CharacterCommand](../../Source/Scene/Character.h) の `x` と `z` はワールド座標の移動方向。有限の数値を使い、両方 0 なら停止する。方向の長さで速度は変わらない。`run` で走行を選び、`jump` は接地中にジャンプを開始する。省略値は各軸が 0、各フラグが `false`。
@@ -434,7 +488,7 @@ F1 でパネルを開閉する。SpaceWars の操縦中は F1 で計測情報と
 | Brightness | 0～4 | 実行中のみ。空と背景色の明るさ |
 | Fog density | 0～0.2 | `Camera.fogDensity` |
 | Fog start | 0～50 | `Camera.fogStart` |
-| Far clip | 5～1000 | 実行中のみ。遠方クリップ面の距離 |
+| Far clip | 5～3500 | 飛行時の初期値はルートの `flightSettings.farClip` |
 
 スライダーの範囲はパネルでの調整幅。JSON で指定する霧の値には上表のスライダー上限は適用されない。パネルの変更はファイルに保存されない。霧の設定を残すには、選択中のシーンの `Camera` に書き戻す。`skyTint`、`skyBrightness`、`farZ` を JSON に追加すると未知のキーとしてエラーになる。
 
@@ -566,8 +620,8 @@ F1 でパネルを開閉する。SpaceWars の操縦中は F1 で計測情報と
 ### 実装の参照先
 
 - [FrameOverlay.cpp](../../Source/Display/FrameOverlay.cpp) で設定パネルの調整範囲と飛行時の表示を確認できる。
-- [Main.cpp](../../Source/Main.cpp) で型の登録、起動引数、デモ動作を確認できる。
-- [SceneBuilder.cpp](../../Source/Scene/SceneBuilder.cpp) と [SceneBuilder.h](../../Source/Scene/SceneBuilder.h) にキーの検証、既定値、オブジェクト生成処理がある。
-- [Character.cpp](../../Source/Scene/Character.cpp) に個体ごとの移動、接地、モーション更新がある。
-- [CharacterController.cpp](../../Source/Scene/CharacterController.cpp) と [Camera.cpp](../../Source/Scene/Camera.cpp) に入力、追従、自由視点の処理がある。
-- [ObjectManager.cpp](../../Source/Scene/ObjectManager.cpp) に FBX とマテリアルのパス解決、[EffectSystem.cpp](../../Source/Scene/EffectSystem.cpp) に接触判定がある。
+- 型の登録は [ObjectManager.cpp](../../Source/Control/ObjectManager.cpp) の `setupAll()`、起動引数とデモ動作は [Main.cpp](../../Source/Main.cpp) で確認できる。
+- [SceneBuilder.cpp](../../Source/Control/SceneBuilder.cpp) と [SceneBuilder.h](../../Source/Control/SceneBuilder.h) にキーの検証、既定値、オブジェクト生成処理がある。
+- [Character.cpp](../../Source/Scene/Character.cpp) に個体ごとの移動、接地、モーション更新、飛行姿勢、ブースト、武器の処理がある。
+- [CharacterController.cpp](../../Source/Control/CharacterController.cpp) に入力と敵機の操縦、[CameraController.cpp](../../Source/Control/CameraController.cpp) に追従、[Camera.cpp](../../Source/Scene/Camera.cpp) に自由視点の処理がある。
+- [ModelCache.cpp](../../Source/Control/ModelCache.cpp) に FBX とマテリアルのパス解決、[CollisionSystem.cpp](../../Source/Utility/CollisionSystem.cpp) に形状や地形の当たり判定、判定対象の選択と接触履歴の管理がある。

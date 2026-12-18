@@ -57,6 +57,16 @@ namespace Ark
             virtual void update(void) override;
             virtual void cleanup(void) override;
 
+            // -------------------------------------------------------------------
+            // 飛行速度に合わせて縦画角を変更
+            // -------------------------------------------------------------------
+            void setFlightFov(float angle)
+            {
+                if(mFovAngleY == angle) return;
+                mFovAngleY = angle;
+                updateProjectionMatrix();
+            }
+
             float getFarZ() const { return mFarZ; }
 
             // -------------------------------------------------------------------
@@ -93,6 +103,8 @@ namespace Ark
                 return true;
             }
             XMFLOAT3 getForward(void) const;
+            float screenDistance(const XMFLOAT4& clip) const;
+            void refreshTrackingView();
 
             // 速度
             void setMoveSpeed(float f) { mMoveSpeed = f; }
@@ -141,7 +153,6 @@ namespace Ark
             void updateViewMatrix(void);
 
             void updateFreeCamera(void);
-            void updateTrackingCamera(void);
 
             CameraSettings mSettings;
 

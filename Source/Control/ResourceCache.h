@@ -7,7 +7,7 @@
 
 namespace Ark
 {
-    namespace Scene
+    namespace Control
     {
         // テクスチャ(ComPtr は参照数を数えられないため、構造体で包む)
         struct TEXTURE

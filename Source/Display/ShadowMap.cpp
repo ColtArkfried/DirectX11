@@ -1,4 +1,6 @@
 ﻿#include "../Scene.h"
+#include "../Control.h"
+#include "../Display.h"
 #include "../Utility.h"
 #include "../Device.h"
 #include <cmath>

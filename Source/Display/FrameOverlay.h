@@ -24,11 +24,11 @@ namespace Ark::Display
     public:
         bool setup(IDXGISwapChain* swapChain);
         bool update(RenderSettings& settings, Scene::Camera* camera, bool bloomReady, bool ssrReady);
-        void draw(float fps, uint64_t triangles, const Scene::Camera& camera, const RenderSettings& settings, const Scene::Character* player = nullptr);
+        void draw(const Scene::Camera& camera, const RenderSettings& settings, const Scene::Character* player = nullptr);
 
     private:
         void drawFlightHud(const Scene::Character& player, const Scene::Camera& camera);
-        void drawTargets(const Scene::Camera& camera, D2D1_POINT_2F center, float radius);
+        void drawTargets(const Scene::Character& player, const Scene::Camera& camera, D2D1_POINT_2F center, float radius);
         void drawPanel(const RenderSettings& settings);
 
         bool mOpen         = true;

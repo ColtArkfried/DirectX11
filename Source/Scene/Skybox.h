@@ -4,7 +4,7 @@
 
 // 継承元
 #include "BaseObject.h"
-#include "ResourceCache.h"
+#include "../Control/ResourceCache.h"
 
 // -------------------------------------------------------------------
 // namespace Ark::Scene;
@@ -32,7 +32,7 @@ namespace Ark
             // setup の前でも後でも呼べる
             //   setup 前: 名前を覚えておき、setup で読み込む
             //   setup 後: その場で読み込んで差し替える(失敗した時は、今のテクスチャが残る)
-            // ※ObjectManager::createObject は生成と同時に setup を呼ぶので、
+            // ※Control::ObjectManager::createObject は生成と同時に setup を呼ぶので、
             //   SceneBuilder などから名前を渡す時は「setup 後」の呼び出しになる
             void bindEnvironment(ID3D11DeviceContext* context) const;
             bool setTextureName(const WString& name);
@@ -52,6 +52,8 @@ namespace Ark
 
         private:
 
+            static constexpr const wchar_t* ENVIRONMENT_SHADER_PATH = L"Shader/Environment.hlsl";
+
             // 指定された画像を取得し、成功したときだけ差し替える
             bool loadTexture(const WString& name);
 
@@ -62,11 +64,11 @@ namespace Ark
             ComPtr<ID3D11Buffer>             mIndexBuffer;
             ComPtr<ID3D11Buffer>             mConstantBuffer;
 
-            TexturePtr mTexture;
+            Control::TexturePtr mTexture;
             ComPtr<ID3D11ShaderResourceView> mDiffuse;  // 拡散反射用
             ComPtr<ID3D11ShaderResourceView> mSpecular; // 粗さ別の鏡面反射用
 
-            ShaderPtr  mShader;
+            Control::ShaderPtr  mShader;
 
             ComPtr<ID3D11DepthStencilState>  mDepthState;
             ComPtr<ID3D11RasterizerState>    mRasterizerState;

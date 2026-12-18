@@ -58,47 +58,10 @@ typedef std::vector<std::string> StringStack;
 #define RELEASE(p){    if(p){ (p)->Release(); (p)=nullptr; } }
 
 // ------------------------------------------------------------------
-// デバッグ出力
-// ------------------------------------------------------------------
-namespace Ark
-{
-    namespace Utility
-    {
-        // -------------------------------------------------------------------
-        // 外部のメッセージはUTF-8を優先し、不正な場合はシステムのコードページで変換する
-        // -------------------------------------------------------------------
-        inline WString toDebugText(const char* text)
-        {
-            if(!text || !*text) return {};
-
-            UINT codePage = CP_UTF8;
-            int size      = MultiByteToWideChar(codePage, MB_ERR_INVALID_CHARS, text, -1, nullptr, 0);
-            if(size == 0)
-            {
-                codePage = CP_ACP;
-                size     = MultiByteToWideChar(codePage, 0, text, -1, nullptr, 0);
-            }
-
-            if(size == 0) return L"(文字列の変換に失敗しました)";
-            WString result(size, L'\0');
-            MultiByteToWideChar(codePage, 0, text, -1, result.data(), size);
-            result.pop_back();
-            return result;
-        }
-
-        // -------------------------------------------------------------------
-        // シェーダーのコンパイルエラーはリリース時も出力する
-        // -------------------------------------------------------------------
-        inline void outputDebugText(const wchar_t* text)
-        {
-            OutputDebugString(text);
-        }
-    }
-}
-
-// ------------------------------------------------------------------
 // 常に使用するネームスペース
 // ------------------------------------------------------------------
+namespace Ark {}
+
 using namespace std;
 using namespace Ark;
 using namespace Microsoft;
@@ -130,7 +93,7 @@ using Microsoft::WRL::ComPtr;
         WString message(length + 1, L'\0');
         if(swprintf_s(message.data(), message.size(), fmt, args...) < 0) return;
         message[length] = L'\n';
-        Utility::outputDebugText(message.c_str());
+        OutputDebugStringW(message.c_str());
     }
 
     // ------------------------------------------------------------------
@@ -139,7 +102,7 @@ using Microsoft::WRL::ComPtr;
     inline void _debugbreak(const wchar_t* view, const wchar_t* file, long line)
     {
         _dump(L"Error\n %ls (%ld)\n %ls", file, line, view);
-        DebugBreak();
+        if(IsDebuggerPresent()) DebugBreak();
     }
 
     #define NEW new( _NORMAL_BLOCK, __FILE__, __LINE__ )

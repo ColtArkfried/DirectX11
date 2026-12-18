@@ -193,21 +193,15 @@ void Window::cleanup(void)
 
     }
 
-    // ウィンドウインスタンスがあればウィンドウクラス登録状況を確認する
-    if(Window::mWindowClass.hInstance != nullptr)
+    // ウィンドウが残っている間はクラス登録を解除できない
+    if(IsWindow(mHandle))
     {
-        // ウィンドウクラスが登録されているなら破棄する
-        if(GetClassInfoEx(Window::mWindowClass.hInstance, Display::WINDOW_CLASS_NAME, &Window::mWindowClass))
-        {
-            UnregisterClass(Display::WINDOW_CLASS_NAME, Window::mWindowClass.hInstance);
-        }
+        DestroyWindow(mHandle);
     }
 
-    // ウィンドウハンドルがあれば破棄する
-    if(Window::mHandle != nullptr)
+    if(mWindowClass.hInstance && mWindowClass.lpfnWndProc == WndProc)
     {
-        ShowWindow(Window::mHandle, SW_HIDE);
-        DestroyWindow(Window::mHandle);
+        UnregisterClass(Display::WINDOW_CLASS_NAME, mWindowClass.hInstance);
     }
 
     // メンバ変数を初期化

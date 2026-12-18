@@ -15,13 +15,13 @@ namespace Ark
         // -------------------------------------------------------------------
         // 法線マップ付きモデル(位置・法線・UV・接線)
         //
-        // 生成: ObjectManager::createModel<NormalMapModel>(L"bricks");
+        // 生成: Control::ObjectManager::createObject<NormalMapModel>(L"bricks");
         //   モデル    : Data/Assets/bricks/model/bricks.fbx
         //   シェーダー : Shader/NormalMap.hlsl
         //   法線マップ : マテリアルの TEX_NORMAL(スロット2)。無ければ、頂点の法線のまま描画する
         //
         // TextureModel との違いは、頂点に接線(tangent)を持つことだけ。
-        // ObjectManager が、頂点の型に tangent があれば接線を入れてくれる。
+        // Control::ObjectManager が、頂点の型に tangent があれば接線を入れてくれる。
         // -------------------------------------------------------------------
         class NormalMapModel : public Model
         {
@@ -32,7 +32,7 @@ namespace Ark
 
             virtual void draw(const RenderContext& rc) override;
 
-            // 頂点フォーマット(ObjectManager::createModel が T::VERTEX として参照する)
+            // 頂点フォーマット(Control::ObjectManager::createObject が T::VERTEX として参照する)
             struct VERTEX
             {
                 XMFLOAT3 position; // 位置座標
@@ -44,7 +44,7 @@ namespace Ark
             // シェーダーパス
             static constexpr const wchar_t* SHADER_PATH = L"Shader/NormalMap.hlsl";
 
-            // シェーダに送る頂点情報(ObjectManager::createModel が T::VERTEX_INFO として参照する)
+            // シェーダに送る頂点情報(Control::ObjectManager::createObject が T::VERTEX_INFO として参照する)
             static constexpr D3D11_INPUT_ELEMENT_DESC VERTEX_INFO[]
             {
                 {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,  D3D11_INPUT_PER_VERTEX_DATA, 0},

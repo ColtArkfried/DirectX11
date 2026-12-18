@@ -14,7 +14,7 @@ namespace Ark
         /*-------------------------------------------------------------------
         // パララクスマッピング(Parallax Occlusion Mapping)対応モデル
         //
-        // 生成: ObjectManager::createModel<ParallaxModel>(L"bricks");
+        // 生成: Control::ObjectManager::createObject<ParallaxModel>(L"bricks");
         //   モデル    : Data/Assets/bricks/model/bricks.fbx
         //   シェーダー: PathRegister に "bricks_hlsl" として ParallaxMapping.hlsl を登録する
         //
@@ -41,8 +41,8 @@ namespace Ark
             // レイマーチングの分割数(正面から見る時 min / 斜めから見る時 max)。1〜64
             void setLayerRange(float minLayers, float maxLayers);
 
-            // 頂点フォーマット(ObjectManager::createModel が T::VERTEX として参照する)
-            // tangent という名前のメンバーがあれば、ObjectManager が接線を詰める
+            // 頂点フォーマット(Control::ObjectManager::createObject が T::VERTEX として参照する)
+            // tangent という名前のメンバーがあれば、Control::ObjectManager が接線を詰める
             struct VERTEX
             {
                 XMFLOAT3 position; // 位置座標
@@ -51,7 +51,7 @@ namespace Ark
                 XMFLOAT3 tangent;  // 接線
             };
 
-            // シェーダに送る頂点情報(ObjectManager::createModel が T::VERTEX_INFO として参照する)
+            // シェーダに送る頂点情報(Control::ObjectManager::createObject が T::VERTEX_INFO として参照する)
             static constexpr D3D11_INPUT_ELEMENT_DESC VERTEX_INFO[]
             {
                 {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 0,  D3D11_INPUT_PER_VERTEX_DATA, 0},

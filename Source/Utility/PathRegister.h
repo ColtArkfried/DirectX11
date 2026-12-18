@@ -17,6 +17,7 @@ namespace Ark
         class PathRegister
         {
         public:
+            PathRegister(void) = delete;
 
             // -------------------------------------------------------------------
             // 登録

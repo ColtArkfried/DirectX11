@@ -161,25 +161,27 @@
     <ClCompile Include="Source\Scene\BaseObject.cpp" />
     <ClCompile Include="Source\Scene\Camera.cpp" />
     <ClCompile Include="Source\Scene\Light.cpp" />
-    <ClCompile Include="Source\Scene\LightBuffer.cpp" />
-    <ClCompile Include="Source\Scene\ShadowMap.cpp" />
-    <ClCompile Include="Source\Scene\DepthMap.cpp" />
-    <ClCompile Include="Source\Scene\EffectSystem.cpp" />
-    <ClCompile Include="Source\Scene\EffectRenderer.cpp" />
+    <ClCompile Include="Source\Display\LightBuffer.cpp" />
+    <ClCompile Include="Source\Display\ShadowMap.cpp" />
+    <ClCompile Include="Source\Display\DepthMap.cpp" />
+    <ClCompile Include="Source\Utility\CollisionSystem.cpp" />
+    <ClCompile Include="Source\Display\EffectSystem.cpp" />
     <ClCompile Include="Source\Scene\Model.cpp" />
     <ClCompile Include="Source\Scene\NormalMapModel.cpp" />
-    <ClCompile Include="Source\Scene\ObjectManager.cpp" />
-    <ClCompile Include="Source\Scene\ResourceCache.cpp" />
-    <ClCompile Include="Source\Scene\SceneBuilder.cpp">
+    <ClCompile Include="Source\Control\ModelCache.cpp" />
+    <ClCompile Include="Source\Display\SceneRenderer.cpp" />
+    <ClCompile Include="Source\Control\ObjectManager.cpp" />
+    <ClCompile Include="Source\Control\ResourceCache.cpp" />
+    <ClCompile Include="Source\Control\SceneBuilder.cpp">
       <!-- JSONのUTF-8文字列と例外メッセージの文字コードを揃える -->
       <AdditionalOptions>%(AdditionalOptions) /utf-8</AdditionalOptions>
     </ClCompile>
     <ClCompile Include="Source\Scene\Skybox.cpp" />
     <ClCompile Include="Source\Scene\TextureModel.cpp" />
     <ClCompile Include="Source\Scene\SkinnedModel.cpp" />
-    <ClCompile Include="Source\Scene\StreetCollision.cpp" />
     <ClCompile Include="Source\Scene\Character.cpp" />
-    <ClCompile Include="Source\Scene\CharacterController.cpp" />
+    <ClCompile Include="Source\Control\CharacterController.cpp" />
+    <ClCompile Include="Source\Control\CameraController.cpp" />
     <ClCompile Include="Source\Scene\PrimitiveModel.cpp" />
     <ClCompile Include="Source\Utility\PathRegister.cpp" />
   </ItemGroup>
@@ -197,31 +199,35 @@
     <ClInclude Include="Source\Display\RenderTarget.h" />
     <ClInclude Include="Source\Display\Window.h" />
     <ClInclude Include="Source\Scene.h" />
+    <ClInclude Include="Source\Control.h" />
     <ClInclude Include="Source\Scene\BaseObject.h" />
     <ClInclude Include="Source\Scene\Camera.h" />
     <ClInclude Include="Source\Scene\Light.h" />
-    <ClInclude Include="Source\Scene\LightBuffer.h" />
-    <ClInclude Include="Source\Scene\ShadowMap.h" />
-    <ClInclude Include="Source\Scene\DepthMap.h" />
-    <ClInclude Include="Source\Scene\EffectSystem.h" />
-    <ClInclude Include="Source\Scene\EffectRenderer.h" />
+    <ClInclude Include="Source\Display\LightBuffer.h" />
+    <ClInclude Include="Source\Display\ShadowMap.h" />
+    <ClInclude Include="Source\Display\DepthMap.h" />
+    <ClInclude Include="Source\Utility\CollisionSystem.h" />
+    <ClInclude Include="Source\Display\EffectSystem.h" />
     <ClInclude Include="Source\Scene\Model.h" />
     <ClInclude Include="Source\Scene\NormalMapModel.h" />
-    <ClInclude Include="Source\Scene\ObjectManager.h" />
-    <ClInclude Include="Source\Scene\ResourceCache.h" />
-    <ClInclude Include="Source\Scene\SceneBuilder.h" />
+    <ClInclude Include="Source\Control\ModelCache.h" />
+    <ClInclude Include="Source\Display\SceneRenderer.h" />
+    <ClInclude Include="Source\Control\ObjectManager.h" />
+    <ClInclude Include="Source\Control\ResourceCache.h" />
+    <ClInclude Include="Source\Control\SceneBuilder.h" />
     <ClInclude Include="Source\Scene\Skybox.h" />
     <ClInclude Include="Source\Scene\TextureModel.h" />
     <ClInclude Include="Source\Scene\SkinnedModel.h" />
-    <ClInclude Include="Source\Scene\StreetCollision.h" />
     <ClInclude Include="Source\Scene\Character.h" />
-    <ClInclude Include="Source\Scene\CharacterController.h" />
+    <ClInclude Include="Source\Control\CharacterController.h" />
+    <ClInclude Include="Source\Control\CameraController.h" />
     <ClInclude Include="Source\Scene\PrimitiveModel.h" />
     <ClInclude Include="Source\Utility.h" />
     <ClInclude Include="Source\Utility\PathRegister.h" />
     <ClInclude Include="Source\Utility\Rotation.h" />
     <ClInclude Include="Source\Utility\SinCos.h" />
     <ClInclude Include="Source\Utility\TexturePathResolver.h" />
+    <ClInclude Include="Source\Utility\MemoryPool.h" />
     <ClInclude Include="Source\Utility\Timer.h" />
   </ItemGroup>
   <ItemGroup>

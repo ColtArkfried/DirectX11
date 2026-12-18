@@ -1,4 +1,5 @@
 ﻿#include "../Common.h"
+#include <algorithm>
 #include "../Utility.h"
 #include "../Display.h"
 
@@ -7,6 +8,7 @@
 // -------------------------------------------------------------------
 float  FrameController::mTargetFps;
 double FrameController::mTargetFrameTimeMs;
+float  FrameController::mSimulationDeltaTime;
 float  FrameController::mDeltaTime;
 float  FrameController::mCurrentFps;
 Timer  FrameController::mFrameTimer;
@@ -20,6 +22,15 @@ void FrameController::beginFrame(float targetFps)
     {
         targetFps = MINIMUM_FPS;
     }
+
+    // 処理落ちで機体や弾が一度に進みすぎないようにする
+    using Clock = std::chrono::steady_clock;
+    const auto now       = Clock::now();
+    static auto previous = now;
+    const float elapsed  = std::chrono::duration<float>(now - previous).count();
+
+    mSimulationDeltaTime = (std::min)(elapsed, 0.05f);
+    previous             = now;
 
     mTargetFps         = targetFps;
     mTargetFrameTimeMs = 1000.0 / static_cast<double>(mTargetFps);

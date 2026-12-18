@@ -1,17 +1,20 @@
 ﻿#pragma once
 
-#include "BaseObject.h"
+#include "../Scene/BaseObject.h"
 
 namespace Ark::Scene
 {
     class Model;
+}
 
+namespace Ark::Display
+{
     // シェーダーから参照できる単一サンプルの深度バッファ
     class DepthMap
     {
     public:
 
-        bool render(const RenderContext& rc, const std::vector<Model*>& models,
+        bool render(const Scene::RenderContext& rc, const std::vector<Scene::Model*>& models,
             UINT width, UINT height, UINT slot, ID3D11RasterizerState* state = nullptr);
 
     private:

@@ -6,23 +6,20 @@
 #include <unordered_map>
 #include <vector>
 
-
-// ObjectManager.h が使う前方宣言(インクルード順に依存しないよう、ここで宣言しておく)
-namespace Ark { namespace Scene { class Model; } }
-
 #include "../Common.h"
-#include "BaseObject.h"
-#include "Character.h"
-#include "Light.h"
-#include "Camera.h"
+#include "../Scene/BaseObject.h"
+#include "../Scene/Character.h"
+#include "../Display/EffectSystem.h"
+#include "../Scene/Light.h"
+#include "../Scene/Camera.h"
 #include "ObjectManager.h"
 
 // -------------------------------------------------------------------
-// namespace Ark::Scene;
+// namespace Ark::Control;
 // -------------------------------------------------------------------
 namespace Ark
 {
-    namespace Scene
+    namespace Control
     {
         // -------------------------------------------------------------------
         // JSONのオブジェクト1つ分の指定
@@ -34,15 +31,15 @@ namespace Ark
             WString                          shader;    // モデル用のHLSLパス
             std::optional<WString>           model;     // "model"    モデルのキー(例: L"ground" / L"ground/broken")
             std::optional<WString>           texture;   // "texture"  テクスチャ名(解決方法は各オブジェクトが決める)
-            std::optional<CameraSettings> camera;
+            std::optional<Scene::CameraSettings> camera;
             std::optional<XMFLOAT3> lookAt;
             XMFLOAT4 baseColor = {1, 1, 1, 0};
             float roughness    = 0.65f;
             float metallic     = 0.0f;
-            std::optional<CharacterSettings> character; // 描画型から独立した制御設定
+            std::optional<Scene::CharacterSettings> character; // 描画型から独立した制御設定
             bool cameraIgnore = false;
-            EffectSettings effects;
-            std::optional<Light> light;       // 検証済みの光源設定
+            Display::EffectSettings effects;
+            std::optional<Scene::Light> light;       // 検証済みの光源設定
             std::optional<XMFLOAT3> position;  // "position" ワールド座標
             std::optional<XMFLOAT3> rotation;  // "rotation" JSONでは度(degree)。ここではラジアンに変換済み
             std::optional<XMFLOAT3> scale;     // "scale"    数値1つなら xyz 同じ値
@@ -60,10 +57,9 @@ namespace Ark
 
         使い方
             // 1. 生成できる型を登録する(JSONの "type" に書く名前)
-            SceneBuilder::registerType<Camera>(L"Camera");       // モデルを持たない型
-            SceneBuilder::registerModel<TextureModel>(L"TextureModel"); // Model の派生(model が必須)
+            ObjectManager::setupAll();
 
-            // 2. JSONを読み込む(生成時に setup() が呼ばれるので、setupAll は不要)
+            // 2. JSONを読み込む(各オブジェクトの生成時に setup() を呼ぶ)
             SceneBuilder::load(L"Scene/test.json");
 
         JSONの例
@@ -75,7 +71,7 @@ namespace Ark
                 ]
             }
 
-        ・registerModel で登録した型は "model" が必須(ObjectManager::createModel<T>(model) で生成する)
+        ・registerModel で登録した型は "model" が必須(ObjectManager::createObject<T>(model) で生成する)
         ・registerType で登録した型は "model" を指定するとエラー
         ・モデルの読み込みに失敗した場合も、シーン全体を取り消す(生成済みのものは破棄される)
          ------------------------------------------------------------------- */
@@ -83,43 +79,44 @@ namespace Ark
         {
         public:
 
+            static const Scene::FlightSettings& getFlightSettings(void) { return mFlightSettings; }
             static bool loadStartup(StartupSettings& settings);
             static void registerCharacter();
-            static void registerLight(const WString& typeName, LightType type);
+            static void registerLight(const WString& typeName, Scene::LightType type);
 
             // -------------------------------------------------------------------
             // FBXを読み込まない型(カメラ・ライト・スカイボックスなど)を登録する
-            // T は BaseObject の派生で、引数なしで生成できること
+            // T は Scene::BaseObject の派生で、引数なしで生成できること
             // -------------------------------------------------------------------
             template<typename T>
             static void registerType(const WString& typeName)
             {
-                static_assert(!std::is_base_of_v<Model, T>, "Model の派生クラスは registerModel で登録してください");
+                static_assert(!std::is_base_of_v<Scene::Model, T>, "Model の派生クラスは registerModel で登録してください");
 
-                registerFactory(typeName, false, [](const SceneObjectDesc& desc) -> BaseObject*
+                registerFactory(typeName, false, [](const SceneObjectDesc& desc) -> Scene::BaseObject*
                 {
                     T* obj = ObjectManager::createObject<T>();
                     return applyDesc(obj, desc);
-                }, std::nullopt, std::is_same_v<T, Camera>);
+                }, std::nullopt, std::is_same_v<T, Scene::Camera>);
             }
             // -------------------------------------------------------------------
-            // Model の派生クラスを登録する
+            // Scene::Model の派生クラスを登録する
             // T は引数なしで生成でき、T::VERTEX と T::VERTEX_INFO を持つこと
             // JSONでは "model" が必須。
             // -------------------------------------------------------------------
             template<typename T>
             static void registerModel(const WString& typeName)
             {
-                static_assert(std::is_base_of_v<Model, T>, "registerModel には Model の派生クラスを指定してください");
+                static_assert(std::is_base_of_v<Scene::Model, T>, "registerModel には Scene::Model の派生クラスを指定してください");
 
-                registerFactory(typeName, true, [](const SceneObjectDesc& desc) -> BaseObject*
+                registerFactory(typeName, true, [](const SceneObjectDesc& desc) -> Scene::BaseObject*
                 {
                     if(!desc.model)
                     {
                         return nullptr; // parse で検証済みのため通常は来ない
                     }
 
-                    T* obj = ObjectManager::createModelWithShader<T>(*desc.model, desc.shader);
+                    T* obj = ObjectManager::createObject<T>(*desc.model, desc.shader);
                     if(obj)
                     {
                         obj->setCameraIgnore(desc.cameraIgnore);
@@ -145,26 +142,26 @@ namespace Ark
             ~SceneBuilder(void) = delete;
             SceneBuilder& operator=(const SceneBuilder&) = delete;
 
-            typedef std::function<BaseObject* (const SceneObjectDesc&)> Factory;
+            typedef std::function<Scene::BaseObject* (const SceneObjectDesc&)> Factory;
 
             // 登録された型の情報
             struct FactoryEntry
             {
                 Factory create;
                 bool isCamera = false;
-                std::optional<LightType> lightType;
+                std::optional<Scene::LightType> lightType;
                 bool    requiresModel = false; // true なら JSON に "model" が必須(false なら指定不可)
             };
 
             static void registerFactory(const WString& typeName, bool requiresModel, Factory factory,
-                std::optional<LightType> lightType = std::nullopt, bool isCamera = false);
+                std::optional<Scene::LightType> lightType = std::nullopt, bool isCamera = false);
 
             // JSONの文字列を解析して、検証済みの指定の配列にする(失敗したら例外)
-            static std::optional<XMFLOAT3> parse(const std::string& jsonText, std::vector<SceneObjectDesc>& out);
+            static Scene::FlightSettings parse(const std::string& jsonText, std::vector<SceneObjectDesc>& out);
 
             // -------------------------------------------------------------------
             // 指定のあった項目(position / rotation / scale)だけを、オブジェクトに反映する
-            // ※model は生成時に createModel へ渡すので、ここでは扱わない
+            // ※model は生成時に createObject へ渡すので、ここでは扱わない
             // セッターが無いクラスに対しては、警告を出して無視する
             // -------------------------------------------------------------------
             template<typename T>
@@ -177,7 +174,7 @@ namespace Ark
                     obj->setPosition(*desc.position);
                 }
 
-                if constexpr(std::is_same_v<T, Camera>)
+                if constexpr(std::is_same_v<T, Scene::Camera>)
                 {
                     if(desc.lookAt) obj->setLookAt(*desc.lookAt);
                     if(desc.camera) obj->setSettings(*desc.camera);
@@ -226,6 +223,8 @@ namespace Ark
             }
 
             // 型名 → 生成関数
+            inline static Scene::FlightSettings mFlightSettings; // 読み込んだシーンの飛行設定
+
             inline static std::unordered_map<WString, FactoryEntry> mFactories;
         };
     }

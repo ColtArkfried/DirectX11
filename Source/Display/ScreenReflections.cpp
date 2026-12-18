@@ -13,6 +13,8 @@ namespace
 // -------------------------------------------------------------------
 bool ScreenReflections::setup(const RenderTarget& scene)
 {
+    cleanup();
+
     auto device          = DirectXManager::getDevice();
     const auto& viewport = scene.getViewPort();
     const auto create    = [&](Surface& surface, UINT count)
@@ -38,15 +40,22 @@ bool ScreenReflections::setup(const RenderTarget& scene)
     };
 
     ComPtr<ID3DBlob> code;
-    if(FAILED(DirectXManager::compileShader(L"Shader/ScreenReflections.hlsl", "PS_Main", "ps_5_0", code.GetAddressOf())) ||
+    if(FAILED(DirectXManager::compileShader(SHADER_PATH, "PS_Main", "ps_5_0", code.GetAddressOf())) ||
        FAILED(device->CreatePixelShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, mShader.GetAddressOf()))) return false;
-    return create(mNormal, scene.getSampleCount()) && create(mSpecular, scene.getSampleCount()) && create(mResult, 1);
+
+    if(!create(mNormal, scene.getSampleCount()) || !create(mSpecular, scene.getSampleCount()) || !create(mResult, 1))
+    {
+        cleanup();
+        return false;
+    }
+
+    return true;
 }
 
 // -------------------------------------------------------------------
 // 不透明モデルの描画中だけ追加の出力先を使う
 // -------------------------------------------------------------------
-void ScreenReflections::begin(ID3D11DeviceContext* context) const
+void ScreenReflections::begin(ID3D11DeviceContext* context)
 {
     ComPtr<ID3D11RenderTargetView> color;
     ComPtr<ID3D11DepthStencilView> depth;
@@ -61,7 +70,7 @@ void ScreenReflections::begin(ID3D11DeviceContext* context) const
 // -------------------------------------------------------------------
 // 描画先の復元と反射用テクスチャの更新
 // -------------------------------------------------------------------
-void ScreenReflections::end(ID3D11DeviceContext* context) const
+void ScreenReflections::end(ID3D11DeviceContext* context)
 {
     ComPtr<ID3D11RenderTargetView> color;
     ComPtr<ID3D11DepthStencilView> depth;
@@ -78,7 +87,7 @@ void ScreenReflections::end(ID3D11DeviceContext* context) const
 // -------------------------------------------------------------------
 // 全画面三角形を使い、カメラ深度・照明定数・環境マップはモデル描画と共有する
 // -------------------------------------------------------------------
-ID3D11ShaderResourceView* ScreenReflections::composite(ID3D11DeviceContext* context, ID3D11ShaderResourceView* scene) const
+ID3D11ShaderResourceView* ScreenReflections::composite(ID3D11DeviceContext* context, ID3D11ShaderResourceView* scene)
 {
     DirectXManager::bindSceneSamplers(context);
     ID3D11ShaderResourceView* inputs[] = {scene, mNormal.view.Get(), mSpecular.view.Get()};
@@ -91,4 +100,15 @@ ID3D11ShaderResourceView* ScreenReflections::composite(ID3D11DeviceContext* cont
     context->PSSetShaderResources(9, 3, empty);
 
     return mResult.view.Get();
+}
+
+// -------------------------------------------------------------------
+// 反射用の描画先とシェーダーを解放
+// -------------------------------------------------------------------
+void ScreenReflections::cleanup(void)
+{
+    mNormal   = {};
+    mSpecular = {};
+    mResult   = {};
+    mShader.Reset();
 }

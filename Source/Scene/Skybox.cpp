@@ -1,6 +1,8 @@
-﻿#include "../Common.h"
+﻿#include <stdexcept>
+#include "../Common.h"
 #include "../Device.h"
 #include "../Scene.h"
+#include "../Control.h"
 
 #include <cstdint>
 #include <filesystem>
@@ -37,8 +39,7 @@ void Skybox::setup(void)
     ComPtr<ID3D11Device> device = DirectXManager::getDevice();
     if(device == nullptr)
     {
-        DEBUGBREAK(L"エラー:DirectXデバイスの取得に失敗しました");
-        return;
+        throw std::runtime_error("エラー:DirectXデバイスの取得に失敗しました");
     }
 
     // 立方体の頂点データ。カリングを無効にして内側から描画する。
@@ -63,38 +64,30 @@ void Skybox::setup(void)
     if(!DirectXManager::createBuffer(vertices, sizeof(vertices), D3D11_BIND_VERTEX_BUFFER,
         mVertexBuffer.ReleaseAndGetAddressOf()))
     {
-        DEBUGBREAK(L"エラー:スカイボックスの頂点バッファ作成に失敗しました");
-        cleanup();
-        return;
+        throw std::runtime_error("エラー:スカイボックスの頂点バッファ作成に失敗しました");
     }
 
     if(!DirectXManager::createBuffer(indices, sizeof(indices), D3D11_BIND_INDEX_BUFFER,
         mIndexBuffer.ReleaseAndGetAddressOf()))
     {
-        DEBUGBREAK(L"エラー:スカイボックスのインデックスバッファ作成に失敗しました");
-        cleanup();
-        return;
+        throw std::runtime_error("エラー:スカイボックスのインデックスバッファ作成に失敗しました");
     }
 
     if(!DirectXManager::createConstantBuffer(mConstantBuffer.ReleaseAndGetAddressOf()))
     {
-        DEBUGBREAK(L"エラー:スカイボックスの定数バッファ作成に失敗しました");
-        cleanup();
-        return;
+        throw std::runtime_error("エラー:スカイボックスの定数バッファ作成に失敗しました");
     }
 
     mShader = ResourceCache::acquireShader<Skybox>();
     if(!mShader)
     {
-        cleanup();
-        return;
+        throw std::runtime_error("スカイボックスのシェーダー作成に失敗しました");
     }
 
     // テクスチャ名が指定済みなら読み込む(未指定なら、後の setTextureName で読み込む)
     if(!mTextureName.empty() && !loadTexture(mTextureName))
     {
-        cleanup();
-        return;
+        throw std::runtime_error("スカイボックスのテクスチャ読み込みに失敗しました");
     }
 
     D3D11_DEPTH_STENCIL_DESC depthDesc = {};
@@ -104,9 +97,7 @@ void Skybox::setup(void)
 
     if(FAILED(device->CreateDepthStencilState(&depthDesc, mDepthState.GetAddressOf())))
     {
-        DEBUGBREAK(L"エラー:スカイボックスの深度ステート作成に失敗しました");
-        cleanup();
-        return;
+        throw std::runtime_error("エラー:スカイボックスの深度ステート作成に失敗しました");
     }
 
     D3D11_RASTERIZER_DESC rasterDesc = {};
@@ -116,9 +107,7 @@ void Skybox::setup(void)
 
     if(FAILED(device->CreateRasterizerState(&rasterDesc, mRasterizerState.GetAddressOf())))
     {
-        DEBUGBREAK(L"エラー:スカイボックスのラスタライザーステート作成に失敗しました");
-        cleanup();
-        return;
+        throw std::runtime_error("エラー:スカイボックスのラスタライザーステート作成に失敗しました");
     }
 
     mIsSetup = true;
@@ -225,7 +214,7 @@ bool Skybox::loadTexture(const WString& name)
     {
         ComPtr<ID3DBlob> code;
         ComPtr<ID3D11ComputeShader> shader;
-        if(FAILED(DirectXManager::compileShader(L"Shader/Environment.hlsl", "Prefilter", "cs_5_0", code.GetAddressOf())) ||
+        if(FAILED(DirectXManager::compileShader(ENVIRONMENT_SHADER_PATH, "Prefilter", "cs_5_0", code.GetAddressOf())) ||
            FAILED(device->CreateComputeShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, shader.GetAddressOf()))) return false;
 
         auto sampler = DirectXManager::getSamplerState();

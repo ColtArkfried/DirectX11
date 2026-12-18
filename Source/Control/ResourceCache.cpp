@@ -1,4 +1,5 @@
 ﻿#include "../Scene.h"
+#include "../Control.h"
 #include "../Device.h"
 
 #include <cstdint>

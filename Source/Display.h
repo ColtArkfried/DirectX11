@@ -6,5 +6,10 @@
 #include "Display/FrameOverlay.h"
 #include "Display/Bloom.h"
 #include "Display/ScreenReflections.h"
+#include "Display/DepthMap.h"
+#include "Display/ShadowMap.h"
+#include "Display/LightBuffer.h"
+#include "Display/EffectSystem.h"
+#include "Display/SceneRenderer.h"
 
 using namespace Display;

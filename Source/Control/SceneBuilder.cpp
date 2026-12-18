@@ -1,5 +1,7 @@
 ﻿#include "../Common.h"
 #include "../Scene.h"
+#include "../Control.h"
+#include "../Display.h"
 #include <unordered_set>
 
 #include <nlohmann/json.hpp>
@@ -64,6 +66,89 @@ namespace
         }
 
         return XMFLOAT3((*it)[0].get<float>(), (*it)[1].get<float>(), (*it)[2].get<float>());
+    }
+
+    // -------------------------------------------------------------------
+    // 飛行範囲と速度の読み込み
+    // -------------------------------------------------------------------
+    FlightSettings readFlightSettings(const json& root)
+    {
+        FlightSettings settings;
+        const auto bounds = [&](const char* key)
+        {
+            auto size = readVec3(root, key);
+            if(size)
+            {
+                for(float value : {size->x, size->y, size->z})
+                {
+                    if(!std::isfinite(value) || value <= 0.0f)
+                    {
+                        throw std::runtime_error(std::string(key) + " には正の有限値を指定してください");
+                    }
+                }
+            }
+            return size;
+        };
+
+        settings.mapHalfExtents   = bounds("mapHalfExtents");
+        settings.laserHalfExtents = bounds("laserHalfExtents");
+        if(!root.contains("flightSettings")) return settings;
+
+        const auto& flight = root.at("flightSettings");
+        if(!flight.is_object()) throw std::runtime_error("flightSettings はオブジェクトで指定してください");
+
+        settings.enabled = true;
+        const std::unordered_map<std::string, float*> fields =
+        {
+            {"minSpeed", &settings.minSpeed},
+            {"cruiseSpeed", &settings.cruiseSpeed},
+            {"maxSpeed", &settings.maxSpeed},
+            {"boostSpeed", &settings.boostSpeed},
+            {"maxTurnSpeed", &settings.maxTurnSpeed},
+            {"cruiseTurnSpeed", &settings.cruiseTurnSpeed},
+            {"fastTurnSpeed", &settings.fastTurnSpeed},
+            {"minTurnSpeed", &settings.minTurnSpeed},
+            {"enemyCruiseSpeed", &settings.enemyCruiseSpeed},
+            {"enemyMaxSpeed", &settings.enemyMaxSpeed},
+            {"pursuitDistance", &settings.pursuitDistance},
+            {"detectionRange", &settings.detectionRange},
+            {"attackRange", &settings.attackRange},
+            {"laserSpeed", &settings.laserSpeed},
+            {"laserLifetime", &settings.laserLifetime},
+            {"farClip", &settings.farClip},
+            {"boostDuration", &settings.boostDuration},
+            {"boostRecovery", &settings.boostRecovery},
+            {"missileRange", &settings.missileRange},
+            {"missileSpeed", &settings.missileSpeed},
+            {"missileReload", &settings.missileReload},
+            {"flareReload", &settings.flareReload},
+        };
+
+        for(auto it = flight.begin(); it != flight.end(); ++it)
+        {
+            const auto field = fields.find(it.key());
+            if(field == fields.end()) throw std::runtime_error("flightSettings の未知のキー: " + it.key());
+
+            if(!it->is_number()) throw std::runtime_error("flightSettings には数値を指定してください: " + it.key());
+            const float value = it->get<float>();
+            if(!std::isfinite(value) || value < 0 || (value == 0 && it.key() != "minSpeed"))
+            {
+                throw std::runtime_error("flightSettings の数値が不正です: " + it.key());
+            }
+            *field->second = value;
+        }
+
+        // 補間区間の逆転とゼロ除算を防ぐ
+        if(!(settings.minSpeed < settings.cruiseSpeed && settings.cruiseSpeed < settings.maxSpeed &&
+             settings.maxSpeed < settings.boostSpeed && settings.maxTurnSpeed >= settings.cruiseTurnSpeed &&
+             settings.cruiseTurnSpeed >= settings.fastTurnSpeed && settings.fastTurnSpeed >= settings.minTurnSpeed &&
+             settings.enemyCruiseSpeed <= settings.enemyMaxSpeed && settings.pursuitDistance < settings.attackRange &&
+             settings.attackRange <= settings.detectionRange && settings.farClip > 0.1f))
+        {
+            throw std::runtime_error("flightSettings の速度、旋回速度、交戦距離、描画距離を確認してください");
+        }
+
+        return settings;
     }
 
     // -------------------------------------------------------------------
@@ -456,7 +541,7 @@ void SceneBuilder::registerFactory(const WString& typeName, bool requiresModel, 
 // -------------------------------------------------------------------
 // JSONの解析
 // -------------------------------------------------------------------
-std::optional<XMFLOAT3> SceneBuilder::parse(const std::string& jsonText, std::vector<SceneObjectDesc>& out)
+FlightSettings SceneBuilder::parse(const std::string& jsonText, std::vector<SceneObjectDesc>& out)
 {
     const json root = json::parse(jsonText, nullptr, true, true);
 
@@ -465,18 +550,7 @@ std::optional<XMFLOAT3> SceneBuilder::parse(const std::string& jsonText, std::ve
         throw std::runtime_error("ルートに \"objects\" の配列が必要です");
     }
 
-    const auto limits = readVec3(root, "laserHalfExtents");
-    if(limits)
-    {
-        for(float extent : {limits->x, limits->y, limits->z})
-        {
-            if(!std::isfinite(extent) || extent <= 0)
-            {
-                throw std::runtime_error("laserHalfExtents には正の有限値を指定してください");
-            }
-        }
-    }
-
+    const auto flight = readFlightSettings(root);
     bool hasPlayer = false;
     std::unordered_set<WString> characterIds;
     UINT lightCount     = 0;
@@ -543,7 +617,7 @@ std::optional<XMFLOAT3> SceneBuilder::parse(const std::string& jsonText, std::ve
         }
     }
 
-    return limits;
+    return flight;
 }
 
 // -------------------------------------------------------------------
@@ -577,7 +651,7 @@ bool SceneBuilder::loadStartup(StartupSettings& settings)
     }
     catch(const std::exception& e)
     {
-        DEBUGBREAK(Utility::toDebugText(e.what()).c_str());
+        OutputDebugStringA(e.what());
         return false;
     }
 }
@@ -605,14 +679,14 @@ bool SceneBuilder::load(const WString& jsonPath)
 // -------------------------------------------------------------------
 bool SceneBuilder::loadFromText(const std::string& jsonText)
 {
-    // 生成済みのオブジェクト(途中で失敗した時に取り消すために覚えておく)
-    std::vector<BaseObject*> created;
+    // ファクトリの途中で例外が発生しても今回の生成分を取り消せるようにする
+    const size_t first = ObjectManager::getObjectCount();
 
     try
     {
         // 先に全部を検証する(記述の誤りがあれば、1つも生成しない)
         std::vector<SceneObjectDesc> descs;
-        const auto limits = parse(jsonText, descs);
+        const auto flight = parse(jsonText, descs);
 
         // オブジェクトの生成
         for(size_t i = 0; i < descs.size(); ++i)
@@ -624,26 +698,25 @@ bool SceneBuilder::loadFromText(const std::string& jsonText)
                 throw std::runtime_error("objects[" + std::to_string(i) + "]: オブジェクトの生成に失敗しました(モデルやシェーダーの読み込みに失敗した可能性があります)");
             }
 
-            created.push_back(obj);
             if(descs[i].character)
             {
-                static_cast<Model*>(obj)->attachCharacter(*descs[i].character);
+                ObjectManager::createObject<Character>(*static_cast<Model*>(obj), *descs[i].character);
             }
         }
 
         // 全オブジェクトの生成後にシーンの境界を反映する
-        ObjectManager::setLaserHalfExtents(limits);
+        mFlightSettings = flight;
     }
-    catch(const std::exception& e)
+    catch(const std::exception& error)
     {
-        // 生成済みのものは削除フラグを立てる(次の ObjectManager::removeGarbage で破棄される)
-        for(BaseObject* obj : created)
-        {
-            obj->deleteObject();
-        }
-
-        // デバッグ時にメッセージを出す
-        DEBUGBREAK(Utility::toDebugText(e.what()).c_str());
+        ObjectManager::rollback(first);
+        OutputDebugStringA(error.what());
+        return false;
+    }
+    catch(...)
+    {
+        ObjectManager::rollback(first);
+        OutputDebugStringW(L"シーンの生成に失敗しました。");
         return false;
     }
 
